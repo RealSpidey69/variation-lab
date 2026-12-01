@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Import a chess game and explore alternate lines with Stockfish.">
+  <title>Variation Lab</title>
+</head>
+<body>
+  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><button id="import-open">Import PGN</button></header>
+  <main>
+    <div class="intro"><h1>Analysis board</h1><p>Replay a game, branch at any move, and see what Stockfish finds.</p></div>
+    <div class="workspace">
+      <section class="board-area" aria-label="Chessboard and navigation">
+        <div id="board" aria-label="Chessboard"></div>
+        <div class="controls">
+          <button id="start">Start</button><button id="back">Back</button><button id="next">Next</button><button id="flip">Flip board</button>
+        </div>
+        <p id="position" role="status"></p>
+      </section>
+      <aside aria-label="Analysis tools">
+        <section class="panel">
+          <div class="panel-heading"><h2>Engine lines</h2><span class="engine-name">Stockfish 18 Lite</span></div>
+          <div class="engine-controls"><label for="depth">Depth</label><select id="depth"><option>12</option><option selected>16</option><option>20</option></select><button id="analyze" class="primary">Analyze position</button></div>
+          <p id="engine-status" class="muted" role="status">Choose a position and run analysis.</p>
+          <div id="lines"></div>
+        </section>
+        <section class="panel"><div class="panel-heading"><h2>Game moves</h2><button id="sample">Load sample</button></div><div id="game-moves"></div></section>
+        <section class="panel"><div class="panel-heading"><h2>Legal moves</h2><span class="muted" id="move-count"></span></div><div id="legal-moves"></div></section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="import-dialog">
+    <form id="import-form">
+      <h2>Import a game</h2><label for="pgn">Paste PGN</label><textarea id="pgn" rows="9" required></textarea>
+      <p id="import-error" role="alert"></p><div class="controls"><button type="button" id="cancel">Cancel</button><button class="primary">Load game</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
