@@ -105,3 +105,18 @@ textarea { width: 100%; padding: .55rem; border-radius: .4rem; }
 #live-moves { max-height: 20rem; overflow: auto; }
 .review-item + .review-item { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--border); }
 .review-select { display: block; margin: .5rem 0; }
+
+.engine-grid {
+  display: grid;
+  gap: .85rem;
+  margin-top: .75rem;
+}
+.engine-column { min-width: 0; }
+.engine-column h3 { margin: 0; font-size: 1rem; }
+.engine-column p { margin: .35rem 0; }
+.engine-toggle { display: inline-flex; align-items: center; gap: .25rem; }
+#engine-agreement { margin-top: .65rem; }
+@media (min-width: 1100px) {
+  .engine-grid.comparing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .engine-grid.comparing .line { grid-template-columns: minmax(0, 1fr); }
+}

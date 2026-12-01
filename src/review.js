@@ -95,7 +95,7 @@ function practiceRecord(position, best, topic) {
   return { fen: position.fen, best: best.moves.slice(0, 2).map(uci), topic };
 }
 
-export function showFindings(container, findings, go) {
+export function showFindings(container, findings, go, analyze) {
   container.replaceChildren();
   for (const finding of findings) {
     const { position, entry, best, played, topic } = finding;
@@ -141,7 +141,7 @@ export function showFindings(container, findings, go) {
       }
     });
     details.append(summary, choices, button('Play original line', () => open(played)), button('Play engine line', () => open(best)), comparison.wrapper, examine, alternative);
-    item.append(heading, details, button('Replay decision', () => {
+    item.append(heading, details, button('Analyze this position', () => analyze(position)), button('Replay decision', () => {
       details.open = false;
       go(position);
       replay(item, practiceRecord(position, best, topic), () => { details.open = true; });

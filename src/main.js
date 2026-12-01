@@ -2,7 +2,7 @@ import { createEngine, recordReview, reviewGame, showFindings, showPractice } fr
 import { gameRequest } from './match-api.js';
 import { button, renderBoard } from './board.js';
 import { Chess } from 'chess.js';
-import { addMove, loadGame, parseLine, pathTo, positionCommand } from './game.js';
+import { addMove, loadGame, parseLine, pathTo, positionCommand, uci } from './game.js';
 import './style.css';
 
 const sample = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3';
@@ -11,8 +11,25 @@ let game = loadGame(sample);
 let current = game.root;
 let flipped = false;
 let selected = null;
+const preferredContinuations = new WeakMap();
 let worker = null;
 let rows = new Map();
+let comparison = null;
+let lc0Lines = [];
+let stockfishComplete = false;
+let lc0Available = false;
+const engineApi = import.meta.env.BASE_URL + 'api/engines';
+
+async function loadEngineStatus() {
+  try {
+    const response = await fetch(engineApi);
+    if (!response.ok) return;
+    lc0Available = Boolean((await response.json()).lc0);
+    find('lc0-toggle').hidden = !lc0Available;
+  } catch {
+    // The standalone study board also works on static hosting.
+  }
+}
 
 function render() {
   const board = new Chess(current.fen);
@@ -60,6 +77,9 @@ function render() {
 function go(position) {
   worker?.terminate();
   worker = null;
+  comparison?.abort();
+  comparison = null;
+  resetComparison();
   current = position;
   selected = null;
   rows = new Map();
@@ -69,9 +89,8 @@ function go(position) {
   render();
 }
 
-function renderLines() {
-  const entries = [...rows.values()].sort((a, b) => a.rank - b.rank);
-  find('lines').replaceChildren(...entries.map(line => {
+function renderLines(entries = [...rows.values()].sort((a, b) => a.rank - b.rank), target = find('lines')) {
+  target.replaceChildren(...entries.map(line => {
     const root = current;
     const turn = new Chess(root.fen).turn();
     const score = (turn === 'w' ? 1 : -1) * line.score;
@@ -85,7 +104,9 @@ function renderLines() {
       let entry = root;
       let first;
       for (const move of line.moves) {
-        entry = addMove(entry, move);
+        const next = addMove(entry, move);
+        preferredContinuations.set(entry, next);
+        entry = next;
         first ??= entry;
       }
       if (first) go(first);
@@ -94,15 +115,83 @@ function renderLines() {
   }));
 }
 
+function updateAgreement() {
+  const text = find('engine-agreement');
+  const stockfish = rows.get(1)?.moves[0];
+  const lc0 = lc0Lines.find(line => line.rank === 1)?.moves[0];
+  text.hidden = !(stockfishComplete && stockfish && lc0);
+  if (text.hidden) return;
+  text.textContent = uci(stockfish) === uci(lc0)
+    ? `Both engines prefer ${stockfish.san}. Their replies may differ.`
+    : `Different first moves · Stockfish prefers ${stockfish.san}, Lc0 prefers ${lc0.san}.`;
+}
+
+function resetComparison() {
+  lc0Lines = [];
+  stockfishComplete = false;
+  find('lc0-column').hidden = true;
+  find('engine-grid').classList.remove('comparing');
+  find('lc0-lines').replaceChildren();
+  updateAgreement();
+}
+
+function updateAnalyzeButton() {
+  find('analyze').textContent = worker || comparison ? 'Stop' : 'Analyze position';
+}
+
+async function compareWithLc0(position) {
+  const controller = new AbortController();
+  comparison = controller;
+  const path = pathTo(position);
+  const root = path[0]?.parent ?? position;
+  const status = find('lc0-status');
+  find('lc0-column').hidden = false;
+  find('engine-grid').classList.add('comparing');
+  find('lc0-name').textContent = 'Lc0';
+  status.textContent = 'Analyzing with Lc0…';
+  try {
+    const response = await fetch(engineApi + '/lc0', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fen: root.fen, moves: path.map(entry => uci(entry.move)) }),
+      signal: controller.signal,
+    });
+    const result = await response.json();
+    if (comparison !== controller) return;
+    if (!response.ok) throw new Error(result.error);
+    lc0Lines = result.lines;
+    find('lc0-name').textContent = result.name;
+    status.textContent = `${result.budget.toLocaleString()}-node budget · positive scores favor White`;
+    renderLines(lc0Lines, find('lc0-lines'));
+    updateAgreement();
+  } catch (error) {
+    if (comparison === controller) status.textContent = error.message;
+  } finally {
+    if (comparison === controller) {
+      comparison = null;
+      updateAnalyzeButton();
+    }
+  }
+}
+
 find('analyze').onclick = () => {
   const status = find('engine-status');
-  if (worker) {
-    worker.terminate();
-    worker = null;
-    status.textContent = 'Analysis stopped';
-    find('analyze').textContent = 'Analyze position';
+  if (worker || comparison) {
+    if (worker) {
+      worker.terminate();
+      worker = null;
+      status.textContent = 'Stockfish stopped.';
+    }
+    if (comparison) {
+      comparison.abort();
+      comparison = null;
+      find('lc0-status').textContent = 'Lc0 stopped.';
+    }
+    updateAnalyzeButton();
     return;
   }
+  resetComparison();
+  if (lc0Available && find('include-lc0').checked) void compareWithLc0(current);
   const depth = Number(find('depth').value);
   const engine = createEngine();
   worker = engine;
@@ -114,7 +203,7 @@ find('analyze').onclick = () => {
     if (worker !== engine) return;
     engine.terminate();
     worker = null;
-    find('analyze').textContent = 'Analyze position';
+    updateAnalyzeButton();
     status.textContent = 'Engine failed to load. Try running analysis again.';
   };
   engine.onmessage = ({ data }) => {
@@ -130,7 +219,9 @@ find('analyze').onclick = () => {
       status.textContent = `Search complete · depth ${depth} · positive scores favor White`;
       engine.terminate();
       worker = null;
-      find('analyze').textContent = 'Analyze position';
+      stockfishComplete = true;
+      updateAgreement();
+      updateAnalyzeButton();
     } else {
       const line = parseLine(data, current.fen);
       if (line) {
@@ -144,7 +235,10 @@ find('analyze').onclick = () => {
 
 find('start').onclick = () => go(game.root);
 find('back').onclick = () => { if (current.parent) go(current.parent); };
-find('next').onclick = () => { if (current.children.length) go(current.children[0]); };
+find('next').onclick = () => {
+  const next = preferredContinuations.get(current) ?? current.children[0];
+  if (next) go(next);
+};
 find('flip').onclick = () => { flipped = !flipped; render(); };
 find('sample').onclick = () => { game = loadGame(sample); go(game.root); };
 find('import-open').onclick = () => find('import-dialog').showModal();
@@ -164,6 +258,7 @@ find('import-form').onsubmit = event => {
   }
 };
 render();
+void loadEngineStatus();
 
 function openPractice(fen) {
   game = loadGame(`[SetUp "1"]
@@ -205,6 +300,11 @@ async function openReview(id) {
     showFindings(find('findings'), findings, position => {
       game = finished;
       go(position);
+    }, position => {
+      game = finished;
+      go(position);
+      find('analyze').click();
+      find('analyze').focus();
     });
   } catch (error) {
     status.textContent = error.message;

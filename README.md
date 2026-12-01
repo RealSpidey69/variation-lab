@@ -23,7 +23,7 @@ Run `npm test` for game rules, engine output, and two-seat API tests.
 | --- | --- | --- |
 | 1. Analysis board | PGN mainline import, legal moves, navigable variations, and three Stockfish candidate lines per position | Implemented |
 | 2. Private play and review | 10+5 invite games, automatic turning-point review, candidate comparisons, decision replay, and practice themes | Implemented |
-| 3. Engine comparison | Add Lc0 via a separate worker service and compare preferred lines with Stockfish | Planned |
+| 3. Engine comparison | Compare Stockfish and optional Lc0 on the study board and at post-game turning points | Implemented |
 | 4. Matchmaking and rating | Accounts, public matchmaking, per-time-control ratings, and progress reports | Planned |
 
 ## How analysis works
@@ -39,3 +39,29 @@ Stockfish is GPLv3. The build copies the license alongside the engine. Correspon
 On game completion, each seat automatically opens a review of its own decisions. Stockfish compares the played move and its preferred move at depth 12 and shows up to three significant evaluation drops. The game screen exposes the PGN only after the server records the result. The standalone analysis board remains available for study.
 
 Compare either line with another legal candidate, or replay the decision by predicting a move and the opponent’s reply before revealing the engine line. Saved exercises and game-level theme counts are stored in the current browser. Practice recommendations use broad themes from the review and can reuse another matching position from your reviews when available. These counts describe reviewed findings at the current depth, with no rating prediction.
+
+## Phase 3 engine comparison
+
+1. Run Lc0 as a bounded UCI process on the same server as the game API, with one active request per instance. It receives the starting board and validated move history.
+2. Show both engines’ playable variations, identify whether their preferred first moves agree, and print each search budget. Scores favor White when positive. Each engine uses its own scoring model.
+3. Make comparison available from each completed-game turning point. The automatic post-game review continues to use Stockfish for consistent coaching.
+
+### Enable Leela Chess Zero
+
+Install [Lc0](https://lczero.org/play/download/) and download a [network](https://lczero.org/play/networks/bestnets/) that works with your chosen CPU or GPU backend. Stockfish comes with the app. The host supplies the Lc0 executable and network.
+
+On macOS or Linux:
+
+```sh
+LC0_PATH=/absolute/path/to/lc0 LC0_WEIGHTS=/absolute/path/to/network.pb.gz npm run dev
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:LC0_PATH = "C:\path\to\lc0.exe"
+$env:LC0_WEIGHTS = "C:\path\to\network.pb.gz"
+npm run dev
+```
+
+Set `LC0_BACKEND` if your Lc0 installation needs a specific backend. The same environment variables work with `npm run preview`. Each Lc0 request searches up to 1,600 nodes and has a 12-second wall-clock limit. Choose a smaller compatible network if local CPU searches exceed the limit. With `LC0_PATH` set, leave **Include Lc0** checked and select **Analyze position**. Stockfish also works independently when Lc0 is unavailable.

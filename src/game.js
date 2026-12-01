@@ -47,9 +47,14 @@ export function positionCommand(position) {
 }
 
 export function parseLine(message, fen) {
-  const match = /^info .*?depth (\d+).*?multipv (\d+).*?score (cp|mate) (-?\d+) (?:.*? )?pv (.+)$/.exec(message);
-  if (!match || /\b(?:lowerbound|upperbound)\b/.test(message)) return null;
-  const [, depth, rank, type, score, pv] = match;
+  if (!message.startsWith('info ') || /\b(?:string|lowerbound|upperbound)\b/.test(message)) return null;
+  const pv = /\spv (.+)$/.exec(message)?.[1];
+  const fields = message.split(' pv ')[0];
+  const depth = /\sdepth (\d+)\b/.exec(fields)?.[1];
+  const rank = /\smultipv (\d+)\b/.exec(fields)?.[1] ?? '1';
+  const scoreField = /\sscore (cp|mate) (-?\d+)\b/.exec(fields);
+  if (!pv || !depth || !scoreField) return null;
+  const [, type, score] = scoreField;
   const board = new Chess(fen);
   const moves = [];
   try {

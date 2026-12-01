@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Import a chess game and explore alternate lines with Stockfish.">
+  <meta name="description" content="Import a chess game and compare engine continuations.">
   <title>Variation Lab</title>
 </head>
 <body>
@@ -22,10 +22,21 @@
         <section class="panel" id="review-panel" hidden><h2>Post-game review</h2><p id="review-status" role="status"></p><div id="findings"></div></section>
         <section class="panel" id="practice" hidden></section>
         <section class="panel">
-          <div class="panel-heading"><h2>Engine lines</h2><span class="engine-name">Stockfish 18 Lite</span></div>
-          <div class="engine-controls"><label for="depth">Depth</label><select id="depth"><option>12</option><option selected>16</option><option>20</option></select><button id="analyze" class="primary">Analyze position</button></div>
-          <p id="engine-status" class="muted" role="status">Choose a position and run analysis.</p>
-          <div id="lines"></div>
+          <div class="panel-heading"><h2>Engine analysis</h2></div>
+          <div class="engine-controls"><label for="depth">Stockfish depth</label><select id="depth"><option>12</option><option selected>16</option><option>20</option></select><label class="engine-toggle" hidden id="lc0-toggle"><input type="checkbox" id="include-lc0" checked> Include Lc0</label><button id="analyze" class="primary">Analyze position</button></div>
+          <p id="engine-agreement" class="muted" role="status" hidden></p>
+          <div class="engine-grid" id="engine-grid">
+            <section class="engine-column">
+              <h3>Stockfish 18 Lite</h3>
+              <p id="engine-status" class="muted" role="status">Choose a position and run analysis.</p>
+              <div id="lines"></div>
+            </section>
+            <section class="engine-column" id="lc0-column" hidden>
+              <h3 id="lc0-name">Lc0</h3>
+              <p id="lc0-status" class="muted" role="status"></p>
+              <div id="lc0-lines"></div>
+            </section>
+          </div>
         </section>
         <section class="panel"><div class="panel-heading"><h2>Game moves</h2><button id="sample">Load sample</button></div><div id="game-moves"></div></section>
         <section class="panel"><div class="panel-heading"><h2>Legal moves</h2><span class="muted" id="move-count"></span></div><div id="legal-moves"></div></section>
