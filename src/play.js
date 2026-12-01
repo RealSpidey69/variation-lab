@@ -1,0 +1,109 @@
+import { Chess } from 'chess.js';
+import { button, renderBoard } from './board.js';
+import { gameRequest, seatToken } from './match-api.js';
+import './style.css';
+
+const find = id => document.getElementById(id);
+const url = new URL(location.href);
+const human = color => color === 'w' ? 'White' : 'Black';
+let id = url.searchParams.get('game');
+let state;
+let selected;
+let pending = false;
+let receivedAt = performance.now();
+
+function render() {
+  const board = new Chess(state?.fen);
+  const canMove = state?.active && board.turn() === state.color && !pending;
+  const legal = canMove ? board.moves({ verbose: true }) : [];
+  renderBoard(find('board'), { board, legal, flipped: state?.color === 'b', selected, disabled: !canMove, onSquare(square, piece) {
+    const moves = legal.filter(move => move.from === selected && move.to === square);
+    if (moves.length === 1) return play(moves[0]);
+    if (moves.length) {
+      find('promotion').replaceChildren(...moves.map(move => button(move.san, () => play(move))));
+      find('promotion').hidden = false;
+      return;
+    }
+    find('promotion').hidden = true;
+    selected = piece?.color === state.color ? square : null;
+    render();
+    find('board').querySelector(`[data-square="${square}"]`).focus();
+  } });
+  find('create').hidden = Boolean(id);
+  find('join').hidden = !id || Boolean(seatToken(id));
+  find('draw').hidden = !state?.active;
+  find('resign').hidden = !state?.active;
+  find('draw').textContent = state?.offer === state?.color && state?.offer ? 'Draw offered' :
+    state?.offer ? 'Accept draw' : 'Offer draw';
+  find('draw').disabled = Boolean(state?.offer && state.offer === state.color);
+  find('invite-label').hidden = Boolean(state?.active || state?.result || state?.color !== 'w');
+  find('invite').value = url.href;
+  const review = find('review');
+  review.hidden = !state?.result;
+  if (state?.result) review.href = './index.html?review=' + encodeURIComponent(id);
+  find('game-status').textContent = state?.result ?
+    `${state.result.winner ? human(state.result.winner) + ' wins' : 'Draw'} · ${state.result.reason}` :
+    state?.active ? `You play ${human(state.color)} · ${human(board.turn())} to move` :
+    state ? 'Waiting for your friend. Share the invite link.' : id ? 'Join the game to play.' : 'Create a game and share the invite link.';
+  const moves = state?.moves ?? [];
+  find('live-moves').replaceChildren(...Array.from({ length: Math.ceil(moves.length / 2) }, (_, index) => {
+    const entry = document.createElement('li');
+    entry.textContent = moves.slice(index * 2, index * 2 + 2).join(' ');
+    return entry;
+  }));
+  tick();
+}
+
+function tick() {
+  const turn = state?.fen.split(' ')[1];
+  for (const [color, field] of [['w', 'white-clock'], ['b', 'black-clock']]) {
+    const elapsed = state?.active && color === turn ? performance.now() - receivedAt : 0;
+    const seconds = Math.ceil(Math.max(0, (state?.remaining[color] ?? 600000) - elapsed) / 1000);
+    find(field).textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }
+}
+
+async function update(action, body) {
+  if (pending) return;
+  pending = true;
+  try {
+    const next = await gameRequest(id, action, body);
+    const changed = !state || next.ply !== state.ply || next.active !== state.active ||
+      next.offer !== state.offer || Boolean(next.result) !== Boolean(state.result);
+    if (!id) {
+      id = next.id;
+      url.searchParams.set('game', id);
+      history.replaceState(null, '', url);
+    }
+    state = next;
+    receivedAt = performance.now();
+    find('game-error').textContent = '';
+    return changed || body !== undefined;
+  } catch (error) {
+    find('game-error').textContent = error.message;
+    return true;
+  } finally {
+    pending = false;
+  }
+}
+
+async function refresh(action, body) {
+  if (await update(action, body)) render();
+  if (state?.result) location.replace(find('review').href);
+}
+
+function play(move) {
+  selected = null;
+  find('promotion').hidden = true;
+  void refresh('move', { ply: state.ply, move: { from: move.from, to: move.to, promotion: move.promotion } });
+}
+find('create').onclick = () => refresh(undefined, {});
+find('join').onclick = () => refresh('join', {});
+find('draw').onclick = () => refresh('draw', {});
+find('resign').onclick = () => {
+  if (confirm('Resign this game?')) void refresh('resign', {});
+};
+render();
+if (id && seatToken(id)) void refresh();
+setInterval(() => { if (id && seatToken(id) && !state?.result) void refresh(); }, 850);
+setInterval(tick, 200);

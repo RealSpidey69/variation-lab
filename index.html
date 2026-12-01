@@ -7,7 +7,7 @@
   <title>Variation Lab</title>
 </head>
 <body>
-  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><button id="import-open">Import PGN</button></header>
+  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><nav><a class="nav-link" href="./play.html">Play a friend</a> <button id="import-open">Import PGN</button></nav></header>
   <main>
     <div class="intro"><h1>Analysis board</h1><p>Replay a game, branch at any move, and see what Stockfish finds.</p></div>
     <div class="workspace">
@@ -19,6 +19,8 @@
         <p id="position" role="status"></p>
       </section>
       <aside aria-label="Analysis tools">
+        <section class="panel" id="review-panel" hidden><h2>Post-game review</h2><p id="review-status" role="status"></p><div id="findings"></div></section>
+        <section class="panel" id="practice" hidden></section>
         <section class="panel">
           <div class="panel-heading"><h2>Engine lines</h2><span class="engine-name">Stockfish 18 Lite</span></div>
           <div class="engine-controls"><label for="depth">Depth</label><select id="depth"><option>12</option><option selected>16</option><option>20</option></select><button id="analyze" class="primary">Analyze position</button></div>

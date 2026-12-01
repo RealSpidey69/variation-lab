@@ -1,10 +1,11 @@
+import { createEngine, recordReview, reviewGame, showFindings, showPractice } from './review.js';
+import { gameRequest } from './match-api.js';
+import { button, renderBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { addMove, loadGame, parseLine, pathTo, positionCommand } from './game.js';
 import './style.css';
 
 const sample = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3';
-const pieces = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 const find = id => document.getElementById(id);
 let game = loadGame(sample);
 let current = game.root;
@@ -13,46 +14,20 @@ let selected = null;
 let worker = null;
 let rows = new Map();
 
-function button(label, action) {
-  const element = document.createElement('button');
-  element.textContent = label;
-  element.onclick = action;
-  return element;
-}
-
 function render() {
   const board = new Chess(current.fen);
   const legal = board.moves({ verbose: true });
-  const grid = board.board();
-  const order = Array.from({ length: 64 }, (_, index) => flipped ? 63 - index : index);
-  const targets = new Set(legal.filter(move => move.from === selected).map(move => move.to));
-  const squares = order.map((index, displayIndex) => {
-    const file = index % 8;
-    const rank = Math.floor(index / 8);
-    const square = 'abcdefgh'[file] + (8 - rank);
-    const piece = grid[rank][file];
-    const cell = button(piece ? pieces[piece.type] : '', () => {
-      const options = legal.filter(move => move.from === selected && move.to === square);
-      if (options.length === 1) {
-        go(addMove(current, options[0]));
-        return;
-      }
-      selected = piece?.color === board.turn() ? square : null;
-      render();
-      find('board').querySelector(`[data-square="${square}"]`).focus();
-    });
-    cell.dataset.square = square;
-    cell.className = `square ${(rank + file) % 2 ? 'dark' : 'light'} ${piece?.color === 'w' ? 'white-piece' : 'black-piece'}`;
-    cell.classList.toggle('selected', selected === square);
-    cell.classList.toggle('target', targets.has(square));
-    cell.classList.toggle('last', current.move?.from === square || current.move?.to === square);
-    cell.setAttribute('aria-label', piece ? `${square}, ${piece.color === 'w' ? 'white' : 'black'} ${names[piece.type]}` : square);
-    const coordinate = document.createElement('small');
-    coordinate.textContent = (displayIndex % 8 === 0 ? square[1] : '') + (displayIndex >= 56 ? square[0] : '');
-    cell.append(coordinate);
-    return cell;
-  });
-  find('board').replaceChildren(...squares);
+  const element = find('board');
+  renderBoard(element, { board, legal, flipped, selected, last: current.move, onSquare(square, piece) {
+    const options = legal.filter(move => move.from === selected && move.to === square);
+    if (options.length === 1) {
+      go(addMove(current, options[0]));
+      return;
+    }
+    selected = piece?.color === board.turn() ? square : null;
+    render();
+    element.querySelector(`[data-square="${square}"]`).focus();
+  } });
   const moves = selected ? legal.filter(move => move.from === selected) : legal;
   find('move-count').textContent = String(moves.length);
   find('legal-moves').replaceChildren(...moves.map(move => button(move.san, () => go(addMove(current, move)))));
@@ -129,7 +104,7 @@ find('analyze').onclick = () => {
     return;
   }
   const depth = Number(find('depth').value);
-  const engine = new Worker(new URL(import.meta.env.BASE_URL + 'engine/stockfish-18-lite-single.js', document.baseURI));
+  const engine = createEngine();
   worker = engine;
   rows = new Map();
   renderLines();
@@ -189,3 +164,49 @@ find('import-form').onsubmit = event => {
   }
 };
 render();
+
+function openPractice(fen) {
+  game = loadGame(`[SetUp "1"]
+[FEN "${fen}"]
+
+*`);
+  go(game.root);
+}
+showPractice(find('practice'), openPractice);
+
+const reviewId = new URL(location.href).searchParams.get('review');
+if (reviewId) void openReview(reviewId);
+
+async function openReview(id) {
+  const panel = find('review-panel');
+  const status = find('review-status');
+  panel.hidden = false;
+  status.textContent = 'Loading your game…';
+  try {
+    const match = await gameRequest(id);
+    if (!match.result) {
+      status.textContent = 'Review is available after the game ends.';
+      return;
+    }
+    const finished = loadGame(match.pgn);
+    game = finished;
+    flipped = match.color === 'b';
+    go(finished.mainline.at(-1) ?? finished.root);
+    document.querySelector('h1').textContent = 'Game review';
+    const result = match.result.winner ? (match.result.winner === 'w' ? 'White wins' : 'Black wins') : 'Draw';
+    document.querySelector('.intro p').textContent = `${result} · ${match.result.reason}`;
+    const findings = await reviewGame(finished, match.color, (checked, total) => {
+      status.textContent = `Reviewing your decisions · ${checked} of ${total}`;
+    });
+    status.textContent = findings.length ? 'Stockfish found decisions worth revisiting. Scores are from your side’s perspective.' :
+      'No major evaluation drops were found at this search depth.';
+    recordReview(id, findings);
+    showPractice(find('practice'));
+    showFindings(find('findings'), findings, position => {
+      game = finished;
+      go(position);
+    });
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Play a friend · Variation Lab</title>
+</head>
+<body>
+  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><a class="nav-link" href="./index.html">Study board</a></header>
+  <main>
+    <div class="intro"><h1>Play a friend</h1><p>10 minutes per side, plus 5 seconds per move.</p></div>
+    <div class="workspace">
+      <section class="board-area" aria-label="Live game">
+        <div class="clocks"><span>White <strong id="white-clock">10:00</strong></span><span>Black <strong id="black-clock">10:00</strong></span></div>
+        <div id="board" aria-label="Chessboard"></div>
+        <div id="promotion" class="controls" hidden></div>
+      </section>
+      <aside>
+        <section class="panel">
+          <h2>Private game</h2>
+          <p id="game-status" role="status"></p>
+          <p id="game-error" role="alert"></p>
+          <div class="controls">
+            <button id="create" class="primary">Create invite</button>
+            <button id="join" class="primary" hidden>Join game</button>
+            <button id="draw" hidden>Offer draw</button>
+            <button id="resign" hidden>Resign</button>
+            <a id="review" class="nav-link" hidden>Open post-game review</a>
+          </div>
+          <label id="invite-label" hidden>Invite link <input id="invite" readonly></label>
+        </section>
+        <section class="panel"><h2>Moves</h2><ol id="live-moves"></ol></section>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="/src/play.js"></script>
+</body>
+</html>

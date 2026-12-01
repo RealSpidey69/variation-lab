@@ -94,3 +94,14 @@ textarea { width: 100%; padding: .55rem; border-radius: .4rem; }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
 }
+
+[hidden] { display: none !important; }
+.nav-link { color: var(--accent); display: inline-block; padding: .42rem; }
+.clocks { display: flex; justify-content: space-between; margin-bottom: .55rem; }
+.clocks strong { font-variant-numeric: tabular-nums; margin-left: .3rem; }
+#game-error { color: #ffbcae; }
+#game-status { margin-top: .45rem; }
+#invite { display: block; width: 100%; padding: .4rem; margin-top: .35rem; }
+#live-moves { max-height: 20rem; overflow: auto; }
+.review-item + .review-item { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--border); }
+.review-select { display: block; margin: .5rem 0; }
