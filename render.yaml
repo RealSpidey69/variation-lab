@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: gambit-chess
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: main
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: gambit-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: NODE_ENV
+        value: production
+      - key: GAMES_FILE
+        value: /var/data/games.json
+      - key: SECURE_COOKIES
+        value: "1"
