@@ -7,6 +7,8 @@ async function move(page, from, to) {
 
 async function register(page, name) {
   await page.goto('/');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password', { exact: true }).fill('demo-password-2026');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -18,8 +20,8 @@ test('two invite players play to mate and reach a real review', async ({ browser
   try {
     const black = await blackContext.newPage();
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Quick pairing' })).toBeVisible();
-    await page.getByRole('button', { name: 'Create invite' }).click();
+    await expect(page.getByRole('heading', { name: 'Rated matchmaking' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play a friend' }).click();
     await expect(page.getByLabel('Invite link')).toBeVisible();
     await black.goto(await page.getByLabel('Invite link').inputValue());
     await black.getByRole('button', { name: 'Join game' }).click();
@@ -47,8 +49,8 @@ test('rated pairing pauses engines and a finished match accepts one report', asy
     const rival = await other.newPage();
     await register(page, 'GambitRook');
     await register(rival, 'GambitKnight');
-    await page.getByRole('button', { name: '3+2 Blitz' }).click();
-    await rival.getByRole('button', { name: '3+2 Blitz' }).click();
+    await page.getByRole('button', { name: /^Blitz 3\+2/ }).click();
+    await rival.getByRole('button', { name: /^Blitz 3\+2/ }).click();
     await expect(page.getByRole('heading', { name: 'Rated game' }).first()).toBeVisible();
     await expect(rival.getByRole('heading', { name: 'Rated game' }).first()).toBeVisible();
     const study = await page.context().newPage();
@@ -98,4 +100,16 @@ test('training reveals a lesson answer and records an attempt', async ({ page })
   await page.getByRole('button', { name: 'Reveal answer' }).click();
   await expect(page.getByText('You found the line. Re8#')).toBeVisible();
   await expect(page.getByText(/1 of 1 attempts matched/)).toBeVisible();
+});
+
+test('landing opens sign-in on demand and links to the displayed position', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: /^Rapid 10\+5/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByText('Sign in or create an account to play rated Rapid.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('link', { name: 'Explore a Ruy Lopez opening position' }).click();
+  await expect(page.getByRole('button', { name: 'b5, white bishop' })).toBeVisible();
+  await expect(page.locator('#position')).toHaveText('Black to move');
 });

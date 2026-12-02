@@ -3,6 +3,7 @@ import { button, renderBoard } from './board.js';
 import { gameRequest, seatToken } from './match-api.js';
 import { setupLobby } from './lobby.js';
 import './style.css';
+import './landing.css';
 
 const find = id => document.getElementById(id);
 const url = new URL(location.href);
@@ -17,7 +18,7 @@ function render() {
   const board = new Chess(state?.fen);
   document.body.dataset.view = id ? 'game' : 'lobby';
   document.body.dataset.color = state?.color ?? 'w';
-  find('play-title').textContent = id ? (state?.rated || url.searchParams.has('rated') ? 'Rated game' : 'Private game') : 'Play chess';
+  find('play-title').textContent = state?.rated || url.searchParams.has('rated') ? 'Rated game' : 'Private game';
   const canMove = state?.active && board.turn() === state.color && !pending;
   const legal = canMove ? board.moves({ verbose: true }) : [];
   renderBoard(find('board'), { board, legal, flipped: state?.color === 'b', selected, last: state?.last, disabled: !canMove, onSquare(square, piece) {
@@ -33,7 +34,6 @@ function render() {
     render();
     find('board').querySelector(`[data-square="${square}"]`).focus();
   } });
-  find('create').hidden = Boolean(id);
   find('join').hidden = !id || url.searchParams.has('rated') || Boolean(seatToken(id));
   find('game-heading').textContent = state?.rated || url.searchParams.has('rated') ? 'Rated game' : 'Play a friend';
   if (state?.control) find('play-format').textContent = state.control;
@@ -87,6 +87,7 @@ async function update(action, body) {
       next.offer !== state.offer || Boolean(next.result) !== Boolean(state.result);
     if (!id) {
       find('rated-lobby').hidden = true;
+      find('open-account').hidden = true;
       id = next.id;
       url.searchParams.set('game', id);
       history.replaceState(null, '', url);
@@ -96,7 +97,7 @@ async function update(action, body) {
     find('game-error').textContent = '';
     return changed || body !== undefined;
   } catch (error) {
-    find('game-error').textContent = error.message;
+    find(id ? 'game-error' : 'invite-error').textContent = error.message;
     return true;
   } finally {
     pending = false;
@@ -122,6 +123,11 @@ find('resign').onclick = () => {
 render();
 const canResume = () => id && (url.searchParams.has('rated') || seatToken(id));
 if (canResume()) void refresh();
-if (!id) setupLobby();
+if (!id) {
+  const opening = new Chess();
+  opening.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bb5');
+  renderBoard(find('feature-board'), { board: opening, legal: [], flipped: false, decorative: true });
+  setupLobby();
+}
 setInterval(() => { if (canResume() && !state?.result) void refresh(); }, 850);
 setInterval(tick, 200);

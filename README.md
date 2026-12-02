@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, select **Play chess**, and choose rated matchmaking or create a private invite. To test both seats on one computer, open the invite in a separate browser profile or private window. For someone on a different network, both players need a shared URL for the same running Node instance. A localhost URL works only on the computer running it.
+Open the URL printed by Vite, choose **Play a friend** to create an invite, or select a rated time control to find a match. To test both seats on one computer, open the invite in a separate browser profile or private window. For someone on a different network, both players need a shared URL for the same running Node instance. A localhost URL works only on the computer running it.
 
 Use `npm run build` to build the frontend and `npm run preview` to test the built app with the game API. Static hosting alone serves the study board but cannot host live matches. The current Node server is intended for development and private testing. Game state is stored in `.games.json`, or in the file specified by `GAMES_FILE`. Run one server instance per data file. Seat credentials are stored in the browser profile. Keep the invite link within the intended pair.
 

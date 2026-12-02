@@ -7,16 +7,20 @@ const find = id => document.getElementById(id);
 
 export function setupLobby() {
   const form = find('account-form');
+  const dialog = find('account-dialog');
+  const accountButton = find('open-account');
+  const accountError = find('account-error');
   const controls = find('rated-controls');
   const lobby = find('rated-lobby');
   const error = find('lobby-error');
   let profile;
   let busy = false;
   let finding = false;
+  let requestedControl;
   lobby.hidden = false;
 
   function render() {
-    form.hidden = Boolean(profile);
+    accountButton.hidden = Boolean(profile);
     controls.hidden = !profile;
     find('create').disabled = Boolean(profile?.queued);
     if (!profile) {
@@ -74,6 +78,16 @@ export function setupLobby() {
     error.textContent = '';
     try {
       profile = await playRequest(path, body);
+      const fromDialog = path === 'account/login' || path === 'account/register';
+      if (fromDialog) {
+        const control = requestedControl;
+        dialog.close();
+        render();
+        if (control && !profile.active) {
+          profile = await playRequest('queue', { control });
+          finding = true;
+        }
+      }
       if (profile?.active && (finding || enter)) {
         location.assign(playUrl(profile.active));
         return;
@@ -87,12 +101,24 @@ export function setupLobby() {
         finding = false;
         render();
       }
-      error.textContent = failure.message;
+      (dialog.open ? accountError : error).textContent = failure.message;
     } finally {
       busy = false;
     }
   }
 
+  function signIn(control) {
+    requestedControl = control;
+    accountError.textContent = '';
+    find('account-context').textContent = control ? `Sign in or create an account to play rated ${names[control]}.` : '';
+    dialog.showModal();
+  }
+  accountButton.onclick = () => signIn();
+  find('close-account').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    requestedControl = undefined;
+    form.reset();
+  });
   form.onsubmit = event => {
     event.preventDefault();
     const values = new FormData(form);
@@ -103,8 +129,7 @@ export function setupLobby() {
   for (const button of lobby.querySelectorAll('[data-control]')) {
     button.onclick = () => {
       if (!profile) {
-        find('lobby-status').textContent = 'Sign in or create an account to play rated games.';
-        form.elements.name.focus();
+        signIn(button.value);
         return;
       }
       return update('queue', { control: button.value }, true);

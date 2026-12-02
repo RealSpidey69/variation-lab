@@ -13,11 +13,26 @@
       <a class="nav-link" href="./play.html" aria-current="page">Play</a>
       <a class="nav-link" href="./index.html">Analysis</a>
       <a class="nav-link" href="./index.html#practice">Training</a>
-
+      <button id="open-account" hidden>Sign in</button>
     </nav>
   </header>
   <main>
-    <div class="intro"><h1 id="play-title">Play chess</h1><p id="play-format">Find a rated match or invite a friend to a private game.</p></div>
+    <section class="lobby-opening" aria-labelledby="landing-title">
+      <div class="landing-intro">
+        <h1 id="landing-title">Play chess.<br>Learn from<br class="landing-break"> every game.</h1>
+        <p>Play a friend or find a rated match. Then see what you missed and practice it.</p>
+        <div class="landing-actions">
+          <button id="create" class="primary">Play a friend</button>
+          <a href="#rated-lobby">Find a rated match</a>
+        </div>
+        <p id="invite-error" role="alert"></p>
+      </div>
+      <a class="feature-position" href="./index.html?position=opening" aria-label="Explore a Ruy Lopez opening position">
+        <div id="feature-board" aria-hidden="true"></div>
+        <span>Explore the Ruy Lopez</span>
+      </a>
+    </section>
+    <div class="intro game-intro"><h1 id="play-title">Private game</h1><p id="play-format"></p></div>
     <div class="workspace">
       <section class="board-area" aria-label="Live game">
         <div class="player-strip" id="white-strip"><span><span class="player-icon" aria-hidden="true">♙</span> White</span><strong id="white-clock">10:00</strong></div>
@@ -31,7 +46,6 @@
           <p id="game-status" role="status"></p>
           <p id="game-error" role="alert"></p>
           <div class="controls">
-            <button id="create" class="primary">Create invite</button>
             <button id="join" class="primary" hidden>Join game</button>
             <button id="draw" hidden>Offer draw</button>
             <button id="resign" hidden>Resign</button>
@@ -41,16 +55,11 @@
           <a class="nav-link training-link" href="./index.html#practice">Practice a position</a>
         </section>
         <section class="panel" id="rated-lobby" hidden>
-          <div class="pairing-head"><h2>Quick pairing</h2><span class="muted">Rated games</span></div>
+          <div class="pairing-head"><h2>Rated matchmaking</h2><span class="muted">Choose a time control</span></div>
           <div class="pairing-grid" aria-label="Rated time controls">
-            <button type="button" value="rapid" data-control><strong>10+5</strong><span>Rapid</span></button>
-            <button type="button" value="blitz" data-control><strong>3+2</strong><span>Blitz</span></button>
+            <button type="button" value="rapid" data-control><span>Rapid</span><strong>10+5</strong><small>10 min + 5 sec per move</small></button>
+            <button type="button" value="blitz" data-control><span>Blitz</span><strong>3+2</strong><small>3 min + 2 sec per move</small></button>
           </div>
-          <form id="account-form" hidden>
-            <label>Username <input name="name" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+"></label>
-            <label>Password <input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
-            <div class="controls"><button type="submit" value="login" class="primary">Sign in</button><button type="submit" value="register">Create account</button></div>
-          </form>
           <div id="rated-controls" hidden>
             <div class="controls">
               <button id="cancel-queue" hidden>Cancel search</button>
@@ -74,6 +83,16 @@
       </aside>
     </div>
   </main>
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <h2 id="account-title">Sign in to Gambit</h2>
+          <form id="account-form">
+            <p id="account-context"></p>
+            <label>Username <input name="name" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+"></label>
+            <label>Password <input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+            <p id="account-error" role="alert"></p>
+            <div class="controls"><button type="button" id="close-account">Cancel</button><button type="submit" value="login" class="primary">Sign in</button><button type="submit" value="register">Create account</button></div>
+          </form>
+  </dialog>
   <script type="module" src="/src/play.js"></script>
 </body>
 </html>
