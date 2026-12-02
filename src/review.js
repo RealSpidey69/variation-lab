@@ -1,3 +1,4 @@
+import { lessons, savePosition, saveReview, studyPlan, submitAttempt, trainingData } from './training.js';
 import { Chess } from 'chess.js';
 import { button } from './board.js';
 import { addMove, parseLine, positionCommand, uci } from './game.js';
@@ -70,25 +71,9 @@ function value(line) {
   return line.type === 'mate' ? Math.sign(line.score) * (10000 - Math.abs(line.score)) : line.score;
 }
 
-const instructions = {
-  'King safety': 'Study mate-in-one and mate-in-two puzzles from the defending side. Check every opposing check before committing to your move.',
-  'Capture threats': 'Practice hanging-piece and defended-piece puzzles. After choosing a move, list the opponent’s captures and calculate recaptures.',
-  'Forcing replies': 'Practice calculating checks, captures, and direct threats. Predict the strongest reply before revealing the solution.',
-};
-const storageKey = 'variation-lab-practice';
-
-function savedPositions() {
-  try { return JSON.parse(localStorage.getItem(storageKey)) ?? []; } catch { return []; }
-}
-
-export function recordReview(id, findings) {
-  const reviews = readStorage('variation-lab-reviews', {});
-  reviews[id] = findings.map(({ position, best, topic }) => practiceRecord(position, best, topic));
-  localStorage.setItem('variation-lab-reviews', JSON.stringify(reviews));
-}
-
-function readStorage(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+export function recordReview(id, findings, control) {
+  const positions = findings.map(({ position, best, topic }) => practiceRecord(position, best, topic));
+  saveReview(id, positions, control);
 }
 
 function practiceRecord(position, best, topic) {
@@ -146,11 +131,7 @@ export function showFindings(container, findings, go, analyze) {
       go(position);
       replay(item, practiceRecord(position, best, topic), () => { details.open = true; });
     }), button('Save for practice', () => {
-      const saved = savedPositions();
-      if (!saved.some(record => record.fen === position.fen)) {
-        saved.unshift(practiceRecord(position, best, topic));
-        localStorage.setItem(storageKey, JSON.stringify(saved));
-      }
+      savePosition(practiceRecord(position, best, topic));
       showPractice(document.getElementById('practice'));
     }));
     container.append(item);
@@ -187,10 +168,13 @@ function replay(container, record, reveal = () => {}) {
     const correct = first.select.value === record.best[0];
     const answer = new Chess(record.fen);
     const san = record.best.map(move => answer.move(move).san).join(' ');
-    feedback.textContent = correct && (!record.best[1] || reply?.value === record.best[1]) ?
-      'You found the engine line. ' + san :
-      'Stockfish preferred ' + san + '. Other moves may also be playable.';
-    reveal();
+    const matched = correct && (!record.best[1] || reply?.value === record.best[1]);
+    feedback.textContent = matched ? 'You found the line. ' + san :
+      (record.lesson ? 'The lesson move is ' : 'Stockfish preferred ') + san + '. Other moves may also be playable.';
+    first.select.disabled = true;
+    if (reply) reply.disabled = true;
+    check.disabled = true;
+    reveal(matched);
   });
   check.disabled = true;
   first.select.onchange = () => {
@@ -200,6 +184,10 @@ function replay(container, record, reveal = () => {}) {
     reply = null;
     check.disabled = true;
     if (!first.select.value) return;
+    if (!record.best[1]) {
+      check.disabled = false;
+      return;
+    }
     next.move(first.select.value);
     const moves = next.moves({ verbose: true });
     if (!moves.length) {
@@ -217,29 +205,77 @@ function replay(container, record, reveal = () => {}) {
 
 export function showPractice(container, openPosition = container.openPosition) {
   container.openPosition = openPosition;
-  const saved = savedPositions();
-  const reviews = Object.values(readStorage('variation-lab-reviews', {}));
-  const counts = new Map();
-  for (const review of reviews) {
-    for (const topic of new Set(review.map(record => record.topic))) {
-      counts.set(topic, (counts.get(topic) ?? 0) + 1);
-    }
-  }
-  const [topic, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
-  container.hidden = !saved.length && !topic;
-  if (container.hidden) return;
+  const data = trainingData();
+  const plan = studyPlan(data, container.filter);
+  container.hidden = false;
   const heading = document.createElement('h2');
-  heading.textContent = 'Practice';
+  heading.textContent = 'Your study plan';
+  const filter = document.createElement('select');
+  filter.setAttribute('aria-label', 'Use reviewed games from');
+  for (const [label, value] of [['All reviewed games', ''], ['Rapid · 10+5', 'Rapid · 10+5'], ['Blitz · 3+2', 'Blitz · 3+2']]) {
+    filter.add(new Option(label, value));
+  }
+  filter.value = container.filter ?? '';
+  filter.onchange = () => {
+    container.filter = filter.value;
+    showPractice(container);
+    container.querySelector('select').focus();
+  };
   const focus = document.createElement('p');
-  if (topic) focus.textContent = `${topic} came up in ${count} reviewed ${count === 1 ? 'game' : 'games'}. ${instructions[topic]}`;
-  const fresh = reviews.flat().find(record => record.topic === topic && !saved.some(item => item.fen === record.fen));
-  const entries = saved.map((record, index) => button(`Saved ${index + 1} · ${record.topic}`, () => {
+  const { title, guide, habit } = lessons[plan.focus];
+  const count = plan.counts[plan.focus];
+  focus.textContent = count ? `${plan.focus} appeared in ${count} of your last ${plan.games} reviewed ${plan.games === 1 ? 'game' : 'games'}.` :
+    'Play and review a game to personalize your study plan.';
+  const trend = document.createElement('p');
+  trend.className = 'muted';
+  trend.hidden = plan.earlier.games < 4;
+  trend.textContent = `In the previous ${plan.earlier.games} reviewed games, this theme appeared in ${plan.earlier.count}.`;
+  const lesson = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = title;
+  const explanation = document.createElement('p');
+  explanation.textContent = guide;
+  const goal = document.createElement('p');
+  goal.textContent = habit;
+  lesson.append(summary, explanation, goal);
+  const progress = document.createElement('p');
+  progress.className = 'muted';
+  function updateProgress(current) {
+    const { attempts, correct } = current.totals;
+    progress.textContent = `${current.drills.length} ready to practice · ${correct} of ${attempts} attempts matched the answer`;
+  }
+  updateProgress(plan);
+  const practice = document.createElement('div');
+  const controls = document.createElement('div');
+  controls.className = 'controls';
+  const next = button('Practice next position', () => {
+    const current = studyPlan(trainingData(), container.filter);
+    if (current.drills.length) open(current.drills[0]);
+  });
+  next.disabled = !plan.drills.length;
+  function open(record) {
     openPosition(record.fen);
-    replay(container, record);
-  }));
-  container.replaceChildren(heading, focus, ...entries);
-  if (fresh) container.append(button('Try another position on this theme', () => {
-    openPosition(fresh.fen);
-    replay(container, fresh);
-  }));
+    const title = document.createElement('p');
+    title.textContent = (record.lesson ? 'Lesson position' : 'From your games') + ' · ' + record.topic;
+    practice.replaceChildren(title);
+    replay(practice, record, correct => {
+      submitAttempt(record, correct);
+      const current = studyPlan(trainingData(), container.filter);
+      updateProgress(current);
+      next.disabled = !current.drills.length;
+    });
+    practice.querySelector('select').focus();
+  }
+  controls.append(next);
+  for (const [topic, lesson] of Object.entries(lessons)) {
+    controls.append(button(lesson.title, () => open({ ...lesson.drill, topic, lesson: true })));
+  }
+  const saved = document.createElement('details');
+  const savedTitle = document.createElement('summary');
+  savedTitle.textContent = `Saved positions (${data.saved.length})`;
+  saved.append(savedTitle);
+  for (const [index, record] of data.saved.entries()) {
+    saved.append(button(`${record.topic} · ${index + 1}`, () => open(record)));
+  }
+  container.replaceChildren(heading, filter, focus, trend, lesson, progress, controls, saved, practice);
 }

@@ -25,6 +25,8 @@ Run `npm test` for game rules, engine output, and two-seat API tests.
 | 2. Private play and review | 10+5 invite games, automatic turning-point review, candidate comparisons, decision replay, and practice themes | Implemented |
 | 3. Engine comparison | Compare Stockfish and optional Lc0 on the study board and at post-game turning points | Implemented |
 | 4. Matchmaking and ratings | Accounts, rated Rapid and Blitz queues, rating history, and links back to completed-game review | Implemented |
+| 5. Personalized training | A study plan from reviewed games, short lessons, scheduled practice, and progress by theme | Implemented |
+| 6. Launch readiness | Durable multi-user hosting, browser testing, account maintenance, and fair-play safeguards | Planned |
 
 ## How analysis works
 
@@ -76,3 +78,11 @@ Set `LC0_BACKEND` if your Lc0 installation needs a specific backend. The same en
 Test from two different browser profiles with separate accounts and the same time control. The account and match records live on the server that hosted the game. The queue resets on restart, while accounts, active matches, and results persist. Older invite games still load from the original data format.
 
 Use a single Node server with a persistent data file for private testing. Never put `GAMES_FILE` inside `public/` or `dist/`. The built assets by themselves cannot serve matchmaking or accounts.
+
+## Phase 5 training
+
+1. Choose **Training** on the study board. The plan looks at up to 12 recent reviewed games and chooses a focus from themes that appeared across those games. The Rapid and Blitz filters use reviews tagged with that rated time control. Older reviews and unrated games remain available under **All reviewed games**.
+2. Read the short lesson, then practice a move and, where available, predict the reply. The queue combines original lesson positions, reviewed positions, and positions you saved manually.
+3. Correct answers schedule the position for 1, 3, 7, then 14 days later. Misses come back after 10 minutes. The dashboard reports answer accuracy and, when enough reviewed games are available, compares theme frequency with the previous batch.
+
+Training and review records currently stay in the browser. Frequency is based on flagged turning points from reviewed games, so it is a study signal rather than a rating forecast.

@@ -265,6 +265,7 @@ function openPractice(fen) {
 [FEN "${fen}"]
 
 *`);
+  flipped = game.root.fen.split(' ')[1] === 'b';
   go(game.root);
 }
 showPractice(find('practice'), openPractice);
@@ -297,7 +298,7 @@ async function openReview(id) {
     });
     status.textContent = findings.length ? 'Stockfish found decisions worth revisiting. Scores are from your side’s perspective.' :
       'No major evaluation drops were found at this search depth.';
-    recordReview(id, findings);
+    recordReview(id, findings, match.rated ? match.control : '');
     showPractice(find('practice'));
     showFindings(find('findings'), findings, position => {
       game = finished;
