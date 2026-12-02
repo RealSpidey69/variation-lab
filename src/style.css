@@ -120,3 +120,9 @@ textarea { width: 100%; padding: .55rem; border-radius: .4rem; }
   .engine-grid.comparing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .engine-grid.comparing .line { grid-template-columns: minmax(0, 1fr); }
 }
+
+#account-form label { display: block; margin-top: .55rem; }
+#account-form input { display: block; width: 100%; max-width: 24rem; padding: .45rem; margin-top: .2rem; }
+#lobby-error { color: #ffbcae; }
+#rating-summary ul, #rating-history ol { padding-left: 1.3rem; }
+#rating-history { max-height: 15rem; overflow: auto; }

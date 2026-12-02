@@ -1,28 +1,116 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { Chess } from 'chess.js';
+import { controls, digest, opposite as opponent, passwordHash, secret, settleRatings, startingRating, verifyPassword } from './ratings.js';
 
-const initial = 600_000;
-const increment = 5_000;
-const opponent = color => color === 'w' ? 'b' : 'w';
 const fail = (status, message) => Object.assign(new Error(message), { status });
+const sessionAge = 7 * 24 * 60 * 60 * 1000;
+const queueAge = 20000;
 
 export function gameApi(file, now = Date.now) {
-  const games = new Map(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []);
+  let saved = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
+  let games, accounts, sessions;
+  const queue = new Map();
+  const attempts = new Map();
+
+  function restore() {
+    const data = JSON.parse(saved);
+    games = new Map(Array.isArray(data) ? data : data.games);
+    accounts = new Map(data.accounts);
+    sessions = new Map(data.sessions);
+  }
+  restore();
 
   function save() {
-    writeFileSync(file + '.tmp', JSON.stringify([...games]), { mode: 0o600 });
-    renameSync(file + '.tmp', file);
+    const snapshot = JSON.stringify({ games: [...games], accounts: [...accounts], sessions: [...sessions] });
+    try {
+      writeFileSync(file + '.tmp', snapshot, { mode: 0o600 });
+      renameSync(file + '.tmp', file);
+      saved = snapshot;
+    } catch (error) {
+      restore();
+      throw error;
+    }
+  }
+
+  function createGame({ control = 'rapid', token, players, time = null }) {
+    const { initial } = controls[control];
+    const game = {
+      id: randomUUID(), seats: token ? { w: token } : {}, remaining: { w: initial, b: initial },
+      moves: [], result: null, started: time, offer: null, control, rated: Boolean(players), players,
+    };
+    games.set(game.id, game);
+    return game;
+  }
+
+  function expire(game, time, board) {
+    if (!game || game.result || game.started === null) return;
+    board ??= boardFor(game);
+    const turn = board.turn();
+    if (time - game.started < game.remaining[turn]) return;
+    game.remaining[turn] = 0;
+    game.result = { winner: hasMatingMaterial(board, opponent(turn)) ? opponent(turn) : null, reason: 'timeout' };
+    settleRatings(game, accounts, time);
+    save();
+  }
+
+  function profile(account, time) {
+    if (account.active) expire(games.get(account.active), time);
+    const rating = {};
+    for (const control of Object.keys(controls)) {
+      rating[control] = { current: account.ratings[control] ?? startingRating, peak: startingRating, wins: 0, losses: 0, draws: 0 };
+    }
+    for (const entry of account.history) {
+      const pool = rating[entry.control];
+      pool.peak = Math.max(pool.peak, entry.after);
+      const key = entry.result === 'loss' ? 'losses' : entry.result + 's';
+      pool[key]++;
+    }
+    return { name: account.name, rating, history: account.history.slice(-25).reverse(), active: account.active, queued: queue.get(account.id)?.control };
+  }
+
+  function sessionCookie(req, res, value, maxAge) {
+    const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+    res.setHeader('Set-Cookie', 'variation_session=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : ''));
+  }
+
+  function currentSession(req) {
+    const raw = /(?:^|;\s*)variation_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+    return raw && digest(raw);
+  }
+
+  function enqueue(account, control, time) {
+    const prior = queue.get(account.id);
+    const entry = { control, since: prior?.control === control ? prior.since : time, seen: time };
+    queue.set(account.id, entry);
+    const ownRating = account.ratings[control] ?? startingRating;
+    const eligible = [...queue.entries()].filter(([id, candidate]) => {
+      const other = accounts.get(id);
+      if (id === account.id || other.active || control !== candidate.control) return false;
+      const difference = Math.abs((other.ratings[control] ?? startingRating) - ownRating);
+      const seconds = (time - Math.min(entry.since, candidate.since)) / 1000;
+      return difference <= 150 + 25 * seconds;
+    }).sort((a, b) => a[1].since - b[1].since);
+    if (!eligible.length) return;
+    const other = accounts.get(eligible[0][0]);
+    const [w, b] = randomBytes(1)[0] % 2 ? [account.id, other.id] : [other.id, account.id];
+    const game = createGame({ control, players: { w, b }, time });
+    account.active = other.active = game.id;
+    save();
+    queue.delete(account.id);
+    queue.delete(other.id);
   }
 
   return async (req, res, next) => {
     const path = new URL(req.url, 'http://localhost').pathname;
-    if (!path.startsWith('/api/games')) return next();
+    if (!['/api/games', '/api/account', '/api/queue'].some(prefix => path === prefix || path.startsWith(prefix + '/'))) return next();
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
     try {
       let input = {};
       if (req.method === 'POST') {
+        const site = req.headers['sec-fetch-site'];
+        if (site && site !== 'same-origin' && site !== 'none') throw fail(403, 'Open Variation Lab directly to continue.');
         let body = '';
         for await (const chunk of req) {
           body += chunk;
@@ -32,20 +120,80 @@ export function gameApi(file, now = Date.now) {
         if (!input || typeof input !== 'object') throw fail(400, 'Invalid request.');
       }
       const time = now();
+      const sessionKey = currentSession(req);
+      const session = sessions.get(sessionKey);
+      let account = session?.expires > time ? accounts.get(session.id) : null;
+      for (const [id, entry] of queue) if (time - entry.seen >= queueAge) queue.delete(id);
+      if (path === '/api/account') {
+        if (req.method !== 'GET') throw fail(405, 'Unsupported method.');
+        return res.end(JSON.stringify(account ? profile(account, time) : null));
+      }
+      if ((path === '/api/account/register' || path === '/api/account/login') && req.method === 'POST') {
+        const { name, password } = input;
+        if (typeof name !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(name) ||
+            typeof password !== 'string' || password.length < 12 || password.length > 128) {
+          throw fail(400, 'Use a 3–24 character username and a 12–128 character password.');
+        }
+        for (const [key, attempt] of attempts) if (attempt.until <= time) attempts.delete(key);
+        const ip = req.socket.remoteAddress;
+        const attempt = attempts.get(ip) ?? { count: 0, until: time + 60000 };
+        attempts.set(ip, attempt);
+        if (++attempt.count > 12) throw fail(429, 'Too many attempts. Try again in a minute.');
+        const username = name.toLowerCase();
+        const found = accounts.get(username);
+        if (path.endsWith('/register')) {
+          const hash = await passwordHash(password);
+          if (accounts.has(username)) throw fail(409, 'That username is taken.');
+          account = { id: username, name, hash, active: null, ratings: {}, history: [] };
+          accounts.set(username, account);
+        } else {
+          if (!await verifyPassword(password, found?.hash)) throw fail(401, 'Check your username and password.');
+          account = accounts.get(username);
+        }
+        if (sessionKey) sessions.delete(sessionKey);
+        for (const [key, entry] of sessions) if (entry.expires <= time) sessions.delete(key);
+        const token = secret();
+        sessions.set(digest(token), { id: account.id, expires: time + sessionAge });
+        save();
+        sessionCookie(req, res, token, sessionAge / 1000);
+        return res.end(JSON.stringify(profile(account, time)));
+      }
+      if (path === '/api/account/logout' && req.method === 'POST') {
+        if (account) queue.delete(account.id);
+        if (sessionKey && sessions.delete(sessionKey)) save();
+        sessionCookie(req, res, '', 0);
+        return res.end('null');
+      }
+      if (path === '/api/queue') {
+        if (!account) throw fail(401, 'Sign in to play rated games.');
+        if (account.active) expire(games.get(account.active), time);
+        if (req.method === 'POST' && input.cancel === true) queue.delete(account.id);
+        else if (req.method === 'POST') {
+          if (!Object.hasOwn(controls, input.control)) throw fail(400, 'Choose Rapid or Blitz.');
+          if (!account.active) enqueue(account, input.control, time);
+        } else if (req.method === 'GET') {
+          const entry = queue.get(account.id);
+          if (entry && !account.active) enqueue(account, entry.control, time);
+        } else throw fail(405, 'Unsupported method.');
+        return res.end(JSON.stringify(profile(account, time)));
+      }
+
       let game, color, token;
       if (path === '/api/games' && req.method === 'POST') {
         token = randomUUID();
         color = 'w';
-        game = { id: randomUUID(), seats: { w: token }, remaining: { w: initial, b: initial }, moves: [], result: null, started: null, offer: null };
-        games.set(game.id, game);
+        game = createGame({ token });
         save();
       } else {
         const route = /^\/api\/games\/([a-f0-9-]+)(?:\/(join|move|draw|resign))?$/.exec(path);
         game = route && games.get(route[1]);
         if (!game) throw fail(404, 'Game not found.');
         const action = route[2];
-        color = ['w', 'b'].find(seat => game.seats[seat] && req.headers.authorization === 'Bearer ' + game.seats[seat]);
+        color = ['w', 'b'].find(seat => game.rated
+          ? account?.id === game.players[seat]
+          : game.seats[seat] && req.headers.authorization === 'Bearer ' + game.seats[seat]);
         if (req.method === 'POST' && action === 'join') {
+          if (game.rated) throw fail(403, 'Sign in with your match account.');
           if (!color && game.seats.b) throw fail(409, 'Both seats are taken.');
           if (!color) {
             color = 'b';
@@ -55,14 +203,10 @@ export function gameApi(file, now = Date.now) {
             save();
           }
         }
-        if (!color) throw fail(403, 'Join from your invite link to play.');
+        if (!color) throw fail(403, game.rated ? 'Sign in with your match account.' : 'Join from your invite link to play.');
         const board = boardFor(game);
         const turn = board.turn();
-        if (game.started !== null && !game.result && time - game.started >= game.remaining[turn]) {
-          game.remaining[turn] = 0;
-          game.result = { winner: hasMatingMaterial(board, opponent(turn)) ? opponent(turn) : null, reason: 'timeout' };
-          save();
-        }
+        expire(game, time, board);
         if (req.method === 'POST' && action !== 'join') {
           if (game.result || game.started === null) throw fail(409, 'This game is not in progress.');
           if (action === 'move') {
@@ -70,7 +214,7 @@ export function gameApi(file, now = Date.now) {
             let played;
             try { played = board.move(input.move); } catch { throw fail(400, 'Illegal move.'); }
             game.moves.push(played.lan);
-            game.remaining[turn] += increment - (time - game.started);
+            game.remaining[turn] += controls[game.control ?? 'rapid'].increment - (time - game.started);
             game.started = time;
             if (game.offer === color) game.offer = null;
             if (board.isCheckmate()) game.result = { winner: color, reason: 'checkmate' };
@@ -81,6 +225,7 @@ export function gameApi(file, now = Date.now) {
           } else if (action === 'draw') {
             game.offer = color;
           } else throw fail(404, 'Unknown game action.');
+          if (game.result) settleRatings(game, accounts, time);
           save();
         } else if (req.method !== 'GET' && action !== 'join') throw fail(405, 'Unsupported method.');
       }
@@ -92,6 +237,7 @@ export function gameApi(file, now = Date.now) {
       }
       res.end(JSON.stringify({
         id: game.id, color, token, remaining, result: game.result, offer: game.offer,
+        rated: Boolean(game.rated), control: controls[game.control ?? 'rapid'].label, rating: game.rating?.[color],
         active: game.started !== null && !game.result, fen: board.fen(), ply: game.moves.length,
         moves: board.history(), pgn: game.result ? board.pgn() : undefined,
       }));

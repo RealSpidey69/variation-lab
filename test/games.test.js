@@ -74,3 +74,79 @@ test('draw offer needs acceptance from the other seat', async t => {
   const result = await request(path + '/draw', black.token, {});
   assert.deepEqual(result.result, { winner: null, reason: 'draw agreement' });
 });
+
+test('rated matchmaking isolates pools, restricts seats and settles each result once', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'variation-rated-'));
+  const file = join(directory, 'games.json');
+  let time = 1000;
+  let api = gameApi(file, () => time);
+  const server = createServer((req, res) => api(req, res, () => res.end()));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true });
+  });
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/';
+  function client() {
+    let cookie;
+    return async (path, body) => {
+      const response = await fetch(base + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { ...(cookie && { Cookie: cookie }), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const setCookie = response.headers.get('set-cookie');
+      if (setCookie) {
+        assert.match(setCookie, /HttpOnly; SameSite=Strict/);
+        cookie = setCookie.split(';')[0];
+      }
+      return { status: response.status, data: await response.json() };
+    };
+  }
+  const a = client(), b = client(), guest = client();
+  const password = 'unique-test-password';
+  assert.equal((await guest('queue', { control: 'blitz' })).status, 401);
+  assert.equal((await a('account/register', { name: 'Rook', password })).data.rating.blitz.current, 1200);
+  assert.equal((await b('account/register', { name: 'rook', password })).status, 409);
+  assert.equal((await b('account/register', { name: 'Knight', password })).status, 200);
+  assert.equal((await a('queue', { control: 'blitz' })).data.queued, 'blitz');
+  assert.equal((await b('queue', { control: 'rapid' })).data.active, null);
+  assert.equal((await b('queue', { cancel: true })).data.queued, undefined);
+  const match = (await b('queue', { control: 'blitz' })).data.active;
+  assert.ok(match);
+  assert.equal((await a('queue')).data.active, match);
+  assert.equal((await b('queue', { control: 'rapid' })).data.active, match);
+  const route = 'games/' + match;
+  const seatA = (await a(route)).data;
+  assert.equal(seatA.control, 'Blitz · 3+2');
+  assert.equal(seatA.remaining.w, 180000);
+  assert.equal(seatA.pgn, undefined);
+  assert.equal((await guest(route)).status, 403);
+  assert.equal((await guest(route + '/join', {})).status, 403);
+
+  api = gameApi(file, () => time);
+  assert.equal((await a('account')).data.active, match);
+  const finished = await b(route + '/resign', {});
+  assert.equal(finished.status, 200);
+  assert.equal(finished.data.rating.after, 1184);
+  assert.equal((await b(route + '/resign', {})).status, 409);
+  assert.equal((await a(route)).data.rating.after, 1216);
+  assert.ok((await a(route)).data.pgn);
+  api = gameApi(file, () => time);
+  const account = (await a('account')).data;
+  assert.equal(account.active, null);
+  assert.equal(account.history.length, 1);
+  assert.equal(account.rating.rapid.current, 1200);
+  assert.equal(account.rating.blitz.wins, 1);
+
+  await a('queue', { control: 'rapid' });
+  const rapid = (await b('queue', { control: 'rapid' })).data.active;
+  assert.ok(rapid);
+  time += 600000;
+  assert.equal((await a('account')).data.active, null);
+  assert.equal((await b('games/' + rapid)).data.result.reason, 'timeout');
+  assert.equal((await a('account')).data.history.length, 2);
+  await a('account/logout', {});
+  assert.equal((await a('account')).data, null);
+  assert.equal((await a('account/login', { name: 'ROOK', password })).data.history.length, 2);
+});

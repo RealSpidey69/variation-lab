@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { button, renderBoard } from './board.js';
 import { gameRequest, seatToken } from './match-api.js';
+import { setupLobby } from './lobby.js';
 import './style.css';
 
 const find = id => document.getElementById(id);
@@ -30,7 +31,9 @@ function render() {
     find('board').querySelector(`[data-square="${square}"]`).focus();
   } });
   find('create').hidden = Boolean(id);
-  find('join').hidden = !id || Boolean(seatToken(id));
+  find('join').hidden = !id || url.searchParams.has('rated') || Boolean(seatToken(id));
+  find('game-heading').textContent = state?.rated || url.searchParams.has('rated') ? 'Rated game' : 'Play a friend';
+  if (state?.control) find('play-format').textContent = state.control;
   find('draw').hidden = !state?.active;
   find('resign').hidden = !state?.active;
   find('draw').textContent = state?.offer === state?.color && state?.offer ? 'Draw offered' :
@@ -44,7 +47,7 @@ function render() {
   find('game-status').textContent = state?.result ?
     `${state.result.winner ? human(state.result.winner) + ' wins' : 'Draw'} · ${state.result.reason}` :
     state?.active ? `You play ${human(state.color)} · ${human(board.turn())} to move` :
-    state ? 'Waiting for your friend. Share the invite link.' : id ? 'Join the game to play.' : 'Create a game and share the invite link.';
+    state ? 'Waiting for your friend. Share the invite link.' : url.searchParams.has('rated') ? 'Sign in on the play page if your session expired.' : id ? 'Join the game to play.' : 'Create a game and share the invite link.';
   const moves = state?.moves ?? [];
   find('live-moves').replaceChildren(...Array.from({ length: Math.ceil(moves.length / 2) }, (_, index) => {
     const entry = document.createElement('li');
@@ -71,6 +74,7 @@ async function update(action, body) {
     const changed = !state || next.ply !== state.ply || next.active !== state.active ||
       next.offer !== state.offer || Boolean(next.result) !== Boolean(state.result);
     if (!id) {
+      find('rated-lobby').hidden = true;
       id = next.id;
       url.searchParams.set('game', id);
       history.replaceState(null, '', url);
@@ -104,6 +108,8 @@ find('resign').onclick = () => {
   if (confirm('Resign this game?')) void refresh('resign', {});
 };
 render();
-if (id && seatToken(id)) void refresh();
-setInterval(() => { if (id && seatToken(id) && !state?.result) void refresh(); }, 850);
+const canResume = () => id && (url.searchParams.has('rated') || seatToken(id));
+if (canResume()) void refresh();
+if (!id) setupLobby();
+setInterval(() => { if (canResume() && !state?.result) void refresh(); }, 850);
 setInterval(tick, 200);

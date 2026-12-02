@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, select **Play a friend**, and create an invite. To test both seats on one computer, open the invite in a separate browser profile or private window. For someone on a different network, both players need a shared URL for the same running Node instance. A localhost URL works only on the computer running it.
+Open the URL printed by Vite, select **Play chess**, and choose rated matchmaking or create a private invite. To test both seats on one computer, open the invite in a separate browser profile or private window. For someone on a different network, both players need a shared URL for the same running Node instance. A localhost URL works only on the computer running it.
 
 Use `npm run build` to build the frontend and `npm run preview` to test the built app with the game API. Static hosting alone serves the study board but cannot host live matches. The current Node server is intended for development and private testing. Game state is stored in `.games.json`, or in the file specified by `GAMES_FILE`. Run one server instance per data file. Seat credentials are stored in the browser profile. Keep the invite link within the intended pair.
 
@@ -24,7 +24,7 @@ Run `npm test` for game rules, engine output, and two-seat API tests.
 | 1. Analysis board | PGN mainline import, legal moves, navigable variations, and three Stockfish candidate lines per position | Implemented |
 | 2. Private play and review | 10+5 invite games, automatic turning-point review, candidate comparisons, decision replay, and practice themes | Implemented |
 | 3. Engine comparison | Compare Stockfish and optional Lc0 on the study board and at post-game turning points | Implemented |
-| 4. Matchmaking and rating | Accounts, public matchmaking, per-time-control ratings, and progress reports | Planned |
+| 4. Matchmaking and ratings | Accounts, rated Rapid and Blitz queues, rating history, and links back to completed-game review | Implemented |
 
 ## How analysis works
 
@@ -65,3 +65,14 @@ npm run dev
 ```
 
 Set `LC0_BACKEND` if your Lc0 installation needs a specific backend. The same environment variables work with `npm run preview`. Each Lc0 request searches up to 1,600 nodes and has a 12-second wall-clock limit. Choose a smaller compatible network if local CPU searches exceed the limit. With `LC0_PATH` set, leave **Include Lc0** checked and select **Analyze position**. Stockfish also works independently when Lc0 is unavailable.
+
+## Phase 4 rated play
+
+1. Create a pseudonymous account with a username and password. The server stores a salted password hash and signs the player in with an expiring session cookie.
+2. Choose **Rapid · 10+5** or **Blitz · 3+2**. Matchmaking starts with nearby ratings and widens the range over time. Players can cancel before matching, or resume an active game from the same account.
+3. Start each rating at 1200. The two pools use independent Elo ratings (K=32). Both updates and the result are saved together. Invite games stay unrated.
+4. Track rating, peak, and record for each pool. The lobby shows the last 25 rated results and links each one to its Stockfish review. Review also shows the rating change for the game.
+
+Test from two different browser profiles with separate accounts and the same time control. The account and match records live on the server that hosted the game. The queue resets on restart, while accounts, active matches, and results persist. Older invite games still load from the original data format.
+
+Use a single Node server with a persistent data file for private testing. Never put `GAMES_FILE` inside `public/` or `dist/`. The built assets by themselves cannot serve matchmaking or accounts.

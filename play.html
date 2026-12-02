@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Play a friend · Variation Lab</title>
+  <title>Play chess · Variation Lab</title>
 </head>
 <body>
   <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><a class="nav-link" href="./index.html">Study board</a></header>
   <main>
-    <div class="intro"><h1>Play a friend</h1><p>10 minutes per side, plus 5 seconds per move.</p></div>
+    <div class="intro"><h1>Play chess</h1><p id="play-format">Find a rated match or invite a friend to a private game.</p></div>
     <div class="workspace">
       <section class="board-area" aria-label="Live game">
         <div class="clocks"><span>White <strong id="white-clock">10:00</strong></span><span>Black <strong id="black-clock">10:00</strong></span></div>
@@ -18,7 +18,7 @@
       </section>
       <aside>
         <section class="panel">
-          <h2>Private game</h2>
+          <h2 id="game-heading">Play a friend</h2>
           <p id="game-status" role="status"></p>
           <p id="game-error" role="alert"></p>
           <div class="controls">
@@ -29,6 +29,27 @@
             <a id="review" class="nav-link" hidden>Open post-game review</a>
           </div>
           <label id="invite-label" hidden>Invite link <input id="invite" readonly></label>
+        </section>
+        <section class="panel" id="rated-lobby" hidden>
+          <h2>Rated matchmaking</h2>
+          <form id="account-form" hidden>
+            <label>Username <input name="name" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+"></label>
+            <label>Password <input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+            <div class="controls"><button type="submit" value="login" class="primary">Sign in</button><button type="submit" value="register">Create account</button></div>
+          </form>
+          <div id="rated-controls" hidden>
+            <div class="controls">
+              <button type="button" value="rapid" class="primary" data-control>Find Rapid · 10+5</button>
+              <button type="button" value="blitz" data-control>Find Blitz · 3+2</button>
+              <button id="cancel-queue" hidden>Cancel search</button>
+              <a id="resume-match" class="nav-link" hidden>Resume rated game</a>
+              <button id="logout">Sign out</button>
+            </div>
+            <h3 id="rating-heading"></h3><div id="rating-summary"></div>
+            <h3>Recent rated games</h3><div id="rating-history"></div>
+          </div>
+          <p id="lobby-status" role="status"></p>
+          <p id="lobby-error" role="alert"></p>
         </section>
         <section class="panel"><h2>Moves</h2><ol id="live-moves"></ol></section>
       </aside>

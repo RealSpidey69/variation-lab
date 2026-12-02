@@ -289,7 +289,9 @@ async function openReview(id) {
     go(finished.mainline.at(-1) ?? finished.root);
     document.querySelector('h1').textContent = 'Game review';
     const result = match.result.winner ? (match.result.winner === 'w' ? 'White wins' : 'Black wins') : 'Draw';
-    document.querySelector('.intro p').textContent = `${result} · ${match.result.reason}`;
+    const ratingChange = match.rating ? match.rating.after - match.rating.before : 0;
+    const rating = match.rating ? ` · ${match.control} · Rating ${match.rating.after} (${ratingChange > 0 ? '+' : ''}${ratingChange})` : '';
+    document.querySelector('.intro p').textContent = `${result} · ${match.result.reason}${rating}`;
     const findings = await reviewGame(finished, match.color, (checked, total) => {
       status.textContent = `Reviewing your decisions · ${checked} of ${total}`;
     });
