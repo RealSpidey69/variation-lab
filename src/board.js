@@ -7,7 +7,7 @@ export function button(label, action) {
   return element;
 }
 
-export function renderBoard(element, { board, legal, flipped, selected, last, onSquare, disabled = false, decorative = false }) {
+export function renderBoard(element, { board, legal, flipped, selected, last, onSquare, disabled = false }) {
   const grid = board.board();
   const order = Array.from({ length: 64 }, (_, index) => flipped ? 63 - index : index);
   const targets = new Set(legal.filter(move => move.from === selected).map(move => move.to));
@@ -16,15 +16,12 @@ export function renderBoard(element, { board, legal, flipped, selected, last, on
     const rank = Math.floor(index / 8);
     const square = 'abcdefgh'[file] + (8 - rank);
     const piece = grid[rank][file];
-    const label = piece ? pieces[piece.type] : '';
-    const cell = decorative ? document.createElement('span') : button(label, () => onSquare(square, piece));
-    if (decorative) cell.textContent = label;
-    else cell.disabled = disabled;
+    const cell = button(piece ? pieces[piece.type] : '', () => onSquare(square, piece));
+    cell.disabled = disabled;
     cell.className = `square ${(rank + file) % 2 ? 'dark' : 'light'} ${piece?.color === 'w' ? 'white-piece' : 'black-piece'}`;
     cell.classList.toggle('selected', selected === square);
     cell.classList.toggle('target', targets.has(square));
     cell.classList.toggle('last', last?.from === square || last?.to === square);
-    if (decorative) return cell;
     cell.dataset.square = square;
     cell.setAttribute('aria-label', piece ? `${square}, ${piece.color === 'w' ? 'white' : 'black'} ${names[piece.type]}` : square);
     const coordinate = document.createElement('small');

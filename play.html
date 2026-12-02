@@ -27,10 +27,18 @@
         </div>
         <p id="invite-error" role="alert"></p>
       </div>
-      <a class="feature-position" href="./index.html?position=opening" aria-label="Explore a Ruy Lopez opening position">
-        <div id="feature-board" aria-hidden="true"></div>
-        <span>Explore the Ruy Lopez</span>
-      </a>
+      <section class="feature-position" aria-labelledby="feature-title">
+        <div class="feature-heading">
+          <h2 id="feature-title">Practice board</h2>
+          <button id="feature-reset" type="button">Reset</button>
+        </div>
+        <div id="feature-board" role="group" aria-label="Practice chessboard"></div>
+        <div id="feature-promotion" class="controls" role="group" aria-label="Choose a promotion" hidden></div>
+        <div class="feature-footer">
+          <p id="feature-status" role="status"></p>
+          <a href="./index.html?position=opening" aria-label="Explore a Ruy Lopez opening position">Analyze the opening</a>
+        </div>
+      </section>
     </section>
     <div class="intro game-intro"><h1 id="play-title">Private game</h1><p id="play-format"></p></div>
     <div class="workspace">

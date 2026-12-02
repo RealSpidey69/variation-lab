@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { button, renderBoard } from './board.js';
 import { gameRequest, seatToken } from './match-api.js';
+import { setupPracticeBoard } from './landing-board.js';
 import { setupLobby } from './lobby.js';
 import './style.css';
 import './landing.css';
@@ -124,9 +125,7 @@ render();
 const canResume = () => id && (url.searchParams.has('rated') || seatToken(id));
 if (canResume()) void refresh();
 if (!id) {
-  const opening = new Chess();
-  opening.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bb5');
-  renderBoard(find('feature-board'), { board: opening, legal: [], flipped: false, decorative: true });
+  setupPracticeBoard();
   setupLobby();
 }
 setInterval(() => { if (canResume() && !state?.result) void refresh(); }, 850);
