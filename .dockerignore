@@ -1,0 +1,8 @@
+.git
+node_modules
+dist
+data
+public/engine
+.games.json*
+playwright-report
+test-results

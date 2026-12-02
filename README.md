@@ -1,4 +1,4 @@
-# Variation Lab
+# Gambit
 
 An original chess analysis app. Play private invite games and review your decisions afterward. Chess.js validates moves on the server, and Stockfish 18 Lite analyzes games in the browser.
 
@@ -26,7 +26,7 @@ Run `npm test` for game rules, engine output, and two-seat API tests.
 | 3. Engine comparison | Compare Stockfish and optional Lc0 on the study board and at post-game turning points | Implemented |
 | 4. Matchmaking and ratings | Accounts, rated Rapid and Blitz queues, rating history, and links back to completed-game review | Implemented |
 | 5. Personalized training | A study plan from reviewed games, short lessons, scheduled practice, and progress by theme | Implemented |
-| 6. Launch readiness | Durable multi-user hosting, browser testing, account maintenance, and fair-play safeguards | Planned |
+| 6. Launch readiness | Gambit dashboard, live game, and analysis UI, persistent server package, browser testing, password changes, and fair-play reports | Implemented |
 
 ## How analysis works
 
@@ -86,3 +86,36 @@ Use a single Node server with a persistent data file for private testing. Never 
 3. Correct answers schedule the position for 1, 3, 7, then 14 days later. Misses come back after 10 minutes. The dashboard reports answer accuracy and, when enough reviewed games are available, compares theme frequency with the previous batch.
 
 Training and review records currently stay in the browser. Frequency is based on flagged turning points from reviewed games, so it is a study signal rather than a rating forecast.
+
+## Phase 6 production and testing
+
+The attached Gambit design is applied to the pairing dashboard, live game, and analysis board. The dashboard uses the app’s actual time controls and rating results. The analysis chart plots evaluations from your reviewed decisions. During rated play the signed-in account’s analysis controls pause, and the Lc0 endpoint rejects requests from that account. Players can report a completed rated match from its review. An operator can inspect the reports with `npm run reports`. Reports do not automatically penalize players.
+
+Use Node.js 24 LTS for the production server:
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+The dashboard opens at `http://localhost:3000/`. The server keeps the game file at `data/games.json` by default. Set `GAMES_FILE` to reuse an existing data file (including the development server’s `.games.json`) or to place it on persistent storage. Keep it outside the public files. Back up the file and restrict access to it. Run one server instance per data file. The health check is at `/healthz`.
+
+The Docker image can use a named volume for the same data:
+
+```sh
+docker build -t gambit .
+docker run --rm -p 3000:3000 -v gambit-data:/app/data gambit
+```
+
+Place internet-facing instances behind HTTPS. Set `SECURE_COOKIES=1` when the site is served over HTTPS. Enable `TRUST_PROXY=1` only when the app is reachable exclusively through a proxy that replaces incoming `X-Forwarded-For` headers. Configure Lc0 separately on the host if needed.
+
+To exercise the shipped UI against the production server:
+
+```sh
+npm run build
+npx playwright install chromium
+npm run test:browser
+```
+
+With an existing Chromium installation, set `CHROMIUM_PATH` to its executable instead. Browser tests use separate player sessions and isolated data. They cover playing to checkmate, real post-game engine output, rated pairing and reports, the mobile dashboard, password changes, and training.

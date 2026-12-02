@@ -7,11 +7,13 @@ export function createEngine() {
   return new Worker(new URL(import.meta.env.BASE_URL + 'engine/stockfish-18-lite-single.js', document.baseURI));
 }
 
-function reviewEngine(engine = createEngine()) {
+function reviewEngine(engine = createEngine(), signal) {
   let receive;
   let reject;
   engine.onmessage = ({ data }) => receive?.(data);
   engine.onerror = () => reject?.(new Error('Stockfish could not load.'));
+  const abort = () => reject?.(new Error('Engine analysis is paused during your rated game.'));
+  signal?.addEventListener('abort', abort, { once: true });
   function run(commands, done, onLine = () => {}) {
     return new Promise((resolve, fail) => {
       const timer = setTimeout(() => fail(new Error('Stockfish took too long to respond.')), 30000);
@@ -22,7 +24,8 @@ function reviewEngine(engine = createEngine()) {
           resolve();
         } else onLine(message);
       };
-      commands.forEach(command => engine.postMessage(command));
+      if (signal?.aborted) abort();
+      else commands.forEach(command => engine.postMessage(command));
     });
   }
   async function search(position, move = '') {
@@ -38,20 +41,24 @@ function reviewEngine(engine = createEngine()) {
     await run(['uci'], message => message === 'uciok');
     await run(['isready'], message => message === 'readyok');
   }
-  return { ready, search, close: () => engine.terminate() };
+  return { ready, search, close() {
+    signal?.removeEventListener('abort', abort);
+    engine.terminate();
+  } };
 }
 
-export async function reviewGame(game, color, progress, createWorker = createEngine) {
+export async function reviewGame(game, color, progress, createWorker = createEngine, onEvaluation = () => {}, signal) {
   const positions = game.mainline.filter(entry => entry.move.color === color);
   const findings = [];
   if (!positions.length) return findings;
-  const engine = reviewEngine(createWorker());
+  const engine = reviewEngine(createWorker(), signal);
   try {
     await engine.ready();
     for (const [index, entry] of positions.entries()) {
       progress(index + 1, positions.length);
       const position = entry.parent;
       const best = await engine.search(position);
+      onEvaluation(best, position);
       if (uci(best.moves[0]) === uci(entry.move)) continue;
       const played = await engine.search(position, uci(entry.move));
       const loss = value(best) - value(played);
@@ -80,7 +87,7 @@ function practiceRecord(position, best, topic) {
   return { fen: position.fen, best: best.moves.slice(0, 2).map(uci), topic };
 }
 
-export function showFindings(container, findings, go, analyze) {
+export function showFindings(container, findings, go, analyze, requestAnalysis) {
   container.replaceChildren();
   for (const finding of findings) {
     const { position, entry, best, played, topic } = finding;
@@ -111,8 +118,11 @@ export function showFindings(container, findings, go, analyze) {
       examine.disabled = true;
       comparison.select.disabled = true;
       alternative.textContent = 'Analyzing candidate…';
-      const engine = reviewEngine();
+      let engine;
+      let request;
       try {
+        request = await requestAnalysis();
+        engine = reviewEngine(undefined, request.signal);
         await engine.ready();
         const line = await engine.search(position, move);
         alternative.textContent = describe(line) + ' ';
@@ -120,7 +130,8 @@ export function showFindings(container, findings, go, analyze) {
       } catch (error) {
         alternative.textContent = error.message;
       } finally {
-        engine.close();
+        engine?.close();
+        request?.finish();
         examine.disabled = false;
         comparison.select.disabled = false;
       }

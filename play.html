@@ -4,20 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Play chess · Variation Lab</title>
+  <title>Play chess · Gambit</title>
 </head>
-<body>
-  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><nav><a class="nav-link" href="./index.html#practice">Training</a> <a class="nav-link" href="./index.html">Study board</a></nav></header>
+<body data-view="lobby">
+  <header class="site-header">
+    <a class="brand" href="./play.html"><span aria-hidden="true">♞</span> Gambit</a>
+    <nav aria-label="Main navigation">
+      <a class="nav-link" href="./play.html" aria-current="page">Play</a>
+      <a class="nav-link" href="./index.html">Analysis</a>
+      <a class="nav-link" href="./index.html#practice">Training</a>
+
+    </nav>
+  </header>
   <main>
-    <div class="intro"><h1>Play chess</h1><p id="play-format">Find a rated match or invite a friend to a private game.</p></div>
+    <div class="intro"><h1 id="play-title">Play chess</h1><p id="play-format">Find a rated match or invite a friend to a private game.</p></div>
     <div class="workspace">
       <section class="board-area" aria-label="Live game">
-        <div class="clocks"><span>White <strong id="white-clock">10:00</strong></span><span>Black <strong id="black-clock">10:00</strong></span></div>
+        <div class="player-strip" id="white-strip"><span><span class="player-icon" aria-hidden="true">♙</span> White</span><strong id="white-clock">10:00</strong></div>
         <div id="board" aria-label="Chessboard"></div>
+        <div class="player-strip" id="black-strip"><span><span class="player-icon" aria-hidden="true">♟</span> Black</span><strong id="black-clock">10:00</strong></div>
         <div id="promotion" class="controls" hidden></div>
       </section>
       <aside>
-        <section class="panel">
+        <section class="panel" id="invite-panel">
           <h2 id="game-heading">Play a friend</h2>
           <p id="game-status" role="status"></p>
           <p id="game-error" role="alert"></p>
@@ -29,9 +38,14 @@
             <a id="review" class="nav-link" hidden>Open post-game review</a>
           </div>
           <label id="invite-label" hidden>Invite link <input id="invite" readonly></label>
+          <a class="nav-link training-link" href="./index.html#practice">Practice a position</a>
         </section>
         <section class="panel" id="rated-lobby" hidden>
-          <h2>Rated matchmaking</h2>
+          <div class="pairing-head"><h2>Quick pairing</h2><span class="muted">Rated games</span></div>
+          <div class="pairing-grid" aria-label="Rated time controls">
+            <button type="button" value="rapid" data-control><strong>10+5</strong><span>Rapid</span></button>
+            <button type="button" value="blitz" data-control><strong>3+2</strong><span>Blitz</span></button>
+          </div>
           <form id="account-form" hidden>
             <label>Username <input name="name" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+"></label>
             <label>Password <input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
@@ -39,19 +53,24 @@
           </form>
           <div id="rated-controls" hidden>
             <div class="controls">
-              <button type="button" value="rapid" class="primary" data-control>Find Rapid · 10+5</button>
-              <button type="button" value="blitz" data-control>Find Blitz · 3+2</button>
               <button id="cancel-queue" hidden>Cancel search</button>
               <a id="resume-match" class="nav-link" hidden>Resume rated game</a>
               <button id="logout">Sign out</button>
             </div>
-            <h3 id="rating-heading"></h3><div id="rating-summary"></div>
+            <div class="panel-heading"><h3>Rating progress</h3><span id="rating-heading" class="muted"></span></div><div id="rating-summary"></div><div id="rating-chart"></div>
+            <details id="account-settings"><summary>Account settings</summary>
+              <form id="password-form">
+                <label>Current password <input name="current" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+                <label>New password <input name="replacement" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+                <button>Change password</button>
+              </form>
+            </details>
             <h3>Recent rated games</h3><div id="rating-history"></div>
           </div>
           <p id="lobby-status" role="status"></p>
           <p id="lobby-error" role="alert"></p>
         </section>
-        <section class="panel"><h2>Moves</h2><ol id="live-moves"></ol></section>
+        <section class="panel" id="scoresheet"><h2>Scoresheet</h2><ol id="live-moves"></ol></section>
       </aside>
     </div>
   </main>

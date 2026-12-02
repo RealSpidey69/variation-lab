@@ -75,7 +75,7 @@ export function searchUci(config, position, signal) {
   });
 }
 
-export function engineApi(config) {
+export function engineApi(config, hasActiveRatedGame = () => false) {
   let active = false;
   return async (req, res, next) => {
     const path = new URL(req.url, 'http://localhost').pathname;
@@ -89,6 +89,11 @@ export function engineApi(config) {
     };
     if (path === '/api/engines' && req.method === 'GET') return send(200, { lc0: Boolean(config.executable), budget });
     if (path !== '/api/engines/lc0' || req.method !== 'POST') return send(405, { error: 'Unsupported method.' });
+    try {
+      if (hasActiveRatedGame(req)) return send(409, { error: 'Engine analysis is paused during your rated game.' });
+    } catch {
+      return send(503, { error: 'Could not check your game status.' });
+    }
     if (!config.executable) return send(503, { error: 'Lc0 is not configured on this server.' });
     if (active) return send(429, { error: 'Lc0 is busy. Try again shortly.' });
     let position;

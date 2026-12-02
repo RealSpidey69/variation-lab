@@ -3,3 +3,7 @@ dist/
 public/engine/
 
 .games.json*
+
+data/
+playwright-report/
+test-results/

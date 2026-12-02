@@ -4,23 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Import a chess game and compare engine continuations.">
-  <title>Variation Lab</title>
+  <title>Gambit</title>
 </head>
-<body>
-  <header class="site-header"><div class="brand"><span aria-hidden="true">♞</span> Variation Lab</div><nav><a class="nav-link" href="#practice">Training</a> <a class="nav-link" href="./play.html">Play chess</a> <button id="import-open">Import PGN</button></nav></header>
+<body data-view="analysis">
+  <header class="site-header">
+    <a class="brand" href="./play.html"><span aria-hidden="true">♞</span> Gambit</a>
+    <nav aria-label="Main navigation">
+      <a class="nav-link" href="./play.html">Play</a>
+      <a class="nav-link" href="./index.html" aria-current="page">Analysis</a>
+      <a class="nav-link" href="./index.html#practice">Training</a>
+      <button id="import-open">Import PGN</button>
+    </nav>
+  </header>
   <main>
     <div class="intro"><h1>Analysis board</h1><p>Replay a game, branch at any move, and see what Stockfish finds.</p></div>
     <div class="workspace">
       <section class="board-area" aria-label="Chessboard and navigation">
-        <div id="board" aria-label="Chessboard"></div>
+        <div class="analysis-board"><div class="evaluation" aria-label="Stockfish evaluation"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect id="evaluation-fill" x="0" y="50" width="10" height="50"/></svg><output id="evaluation-score">–</output></div><div class="board-frame"><div id="board" aria-label="Chessboard"></div><svg id="engine-arrow" viewBox="0 0 8 8" aria-hidden="true" hidden><defs><marker id="arrow-tip" markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto"><path d="M0 0L4 2 0 4Z"/></marker></defs><line marker-end="url(#arrow-tip)"/></svg></div></div>
         <div class="controls">
           <button id="start">Start</button><button id="back">Back</button><button id="next">Next</button><button id="flip">Flip board</button>
         </div>
         <p id="position" role="status"></p>
+        <section class="panel" id="review-chart" hidden><h2>Evaluation history</h2><div id="review-graph"></div></section>
       </section>
       <aside aria-label="Analysis tools">
-        <section class="panel" id="review-panel" hidden><h2>Post-game review</h2><p id="review-status" role="status"></p><div id="findings"></div></section>
-        <section class="panel" id="practice" hidden></section>
+        <section class="panel" id="review-panel" hidden><h2>Post-game review</h2><p id="review-status" role="status"></p><div id="findings"></div><form id="report-form" hidden><label>Fair-play concern <select name="reason"><option value="engine-assistance">Possible engine assistance</option><option value="rating-manipulation">Possible rating manipulation</option></select></label> <button>Submit report</button><p id="report-status" role="status"></p></form></section>
         <section class="panel">
           <div class="panel-heading"><h2>Engine analysis</h2></div>
           <div class="engine-controls"><label for="depth">Stockfish depth</label><select id="depth"><option>12</option><option selected>16</option><option>20</option></select><label class="engine-toggle" hidden id="lc0-toggle"><input type="checkbox" id="include-lc0" checked> Include Lc0</label><button id="analyze" class="primary">Analyze position</button></div>
@@ -40,6 +48,7 @@
         </section>
         <section class="panel"><div class="panel-heading"><h2>Game moves</h2><button id="sample">Load sample</button></div><div id="game-moves"></div></section>
         <section class="panel"><div class="panel-heading"><h2>Legal moves</h2><span class="muted" id="move-count"></span></div><div id="legal-moves"></div></section>
+        <section class="panel" id="practice" hidden></section>
       </aside>
     </div>
   </main>

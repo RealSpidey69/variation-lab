@@ -1,5 +1,6 @@
 import { createEngine, recordReview, reviewGame, showFindings, showPractice } from './review.js';
-import { gameRequest } from './match-api.js';
+import { showChart } from './charts.js';
+import { gameRequest, playRequest } from './match-api.js';
 import { button, renderBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { addMove, loadGame, parseLine, pathTo, positionCommand, uci } from './game.js';
@@ -18,6 +19,44 @@ let comparison = null;
 let lc0Lines = [];
 let stockfishComplete = false;
 let lc0Available = false;
+let fairPlayActive = false;
+const reviewRequests = new Set();
+
+async function refreshFairPlay() {
+  try {
+    const { active } = await playRequest('fair-play');
+    if (active !== fairPlayActive) {
+      fairPlayActive = active;
+      if (active) {
+        if (worker || comparison) stopAnalysis();
+        for (const request of reviewRequests) request.abort();
+      }
+      find('engine-status').textContent = active ? 'Engine analysis is paused during your rated game.' : 'Choose a position and run analysis.';
+      render();
+    }
+  } catch {
+    // Static study mode can run without the game API.
+  }
+  return !fairPlayActive;
+}
+
+async function requestAnalysis() {
+  if (!await refreshFairPlay()) throw new Error('Engine analysis is paused during your rated game.');
+  const controller = new AbortController();
+  reviewRequests.add(controller);
+  return { signal: controller.signal, finish: () => reviewRequests.delete(controller) };
+}
+
+function updateMeter(line) {
+  const meter = find('evaluation-fill');
+  const output = find('evaluation-score');
+  const raw = line ? (current.fen.split(' ')[1] === 'w' ? 1 : -1) * line.score : 0;
+  const ratio = line?.type === 'mate' ? Math.sign(raw) : Math.tanh(raw / 350);
+  const height = 50 + 48 * ratio;
+  meter.setAttribute('y', String(100 - height));
+  meter.setAttribute('height', String(height));
+  output.value = line ? (raw >= 0 ? '+' : '−') + (line.type === 'mate' ? 'M' + Math.abs(raw) : (Math.abs(raw) / 100).toFixed(1)) : '–';
+}
 const engineApi = import.meta.env.BASE_URL + 'api/engines';
 
 async function loadEngineStatus() {
@@ -69,7 +108,7 @@ function render() {
   find('start').disabled = !current.parent;
   find('back').disabled = !current.parent;
   find('next').disabled = !current.children.length;
-  find('analyze').disabled = !legal.length;
+  find('analyze').disabled = !legal.length || fairPlayActive;
   find('position').textContent = board.isCheckmate() ? 'Checkmate' : !legal.length ? 'Stalemate' :
     `${board.turn() === 'w' ? 'White' : 'Black'} to move${board.isCheck() ? ' · Check' : ''}`;
 }
@@ -81,15 +120,31 @@ function go(position) {
   comparison = null;
   resetComparison();
   current = position;
+  updateMeter();
+  pointToMove();
   selected = null;
   rows = new Map();
   find('lines').replaceChildren();
   find('analyze').textContent = 'Analyze position';
-  find('engine-status').textContent = 'Choose a position and run analysis.';
+  find('engine-status').textContent = fairPlayActive ? 'Engine analysis is paused during your rated game.' : 'Choose a position and run analysis.';
   render();
 }
 
+function pointToMove(move) {
+  const overlay = find('engine-arrow');
+  overlay.hidden = !move;
+  if (!move) return;
+  const line = overlay.querySelector('line');
+  for (const [index, square] of [move.from, move.to].entries()) {
+    const file = square.charCodeAt(0) - 97;
+    const rank = 8 - Number(square[1]);
+    line.setAttribute('x' + (index + 1), String((flipped ? 7 - file : file) + 0.5));
+    line.setAttribute('y' + (index + 1), String((flipped ? 7 - rank : rank) + 0.5));
+  }
+}
+
 function renderLines(entries = [...rows.values()].sort((a, b) => a.rank - b.rank), target = find('lines')) {
+  if (target === find('lines')) updateMeter(entries[0]);
   target.replaceChildren(...entries.map(line => {
     const root = current;
     const turn = new Chess(root.fen).turn();
@@ -100,7 +155,7 @@ function renderLines(entries = [...rows.values()].sort((a, b) => a.rank - b.rank
     const value = document.createElement('strong');
     value.textContent = label;
     value.title = 'Evaluation from White’s perspective';
-    row.append(value, button(line.moves.map(move => move.san).join(' '), () => {
+    const lineButton = button(line.moves.map(move => move.san).join(' '), () => {
       let entry = root;
       let first;
       for (const move of line.moves) {
@@ -110,7 +165,10 @@ function renderLines(entries = [...rows.values()].sort((a, b) => a.rank - b.rank
         first ??= entry;
       }
       if (first) go(first);
-    }));
+    });
+    lineButton.onpointerenter = lineButton.onfocus = () => pointToMove(line.moves[0]);
+    lineButton.onpointerleave = lineButton.onblur = () => pointToMove();
+    row.append(value, lineButton);
     return row;
   }));
 }
@@ -174,22 +232,28 @@ async function compareWithLc0(position) {
   }
 }
 
-find('analyze').onclick = () => {
-  const status = find('engine-status');
+function stopAnalysis() {
+  if (worker) {
+    worker.terminate();
+    worker = null;
+    find('engine-status').textContent = 'Stockfish stopped.';
+  }
+  if (comparison) {
+    comparison.abort();
+    comparison = null;
+    find('lc0-status').textContent = 'Lc0 stopped.';
+  }
+  updateAnalyzeButton();
+}
+
+find('analyze').onclick = async () => {
   if (worker || comparison) {
-    if (worker) {
-      worker.terminate();
-      worker = null;
-      status.textContent = 'Stockfish stopped.';
-    }
-    if (comparison) {
-      comparison.abort();
-      comparison = null;
-      find('lc0-status').textContent = 'Lc0 stopped.';
-    }
-    updateAnalyzeButton();
+    stopAnalysis();
     return;
   }
+  const position = current;
+  if (!await refreshFairPlay() || current !== position || worker || comparison) return;
+  const status = find('engine-status');
   resetComparison();
   if (lc0Available && find('include-lc0').checked) void compareWithLc0(current);
   const depth = Number(find('depth').value);
@@ -239,7 +303,7 @@ find('next').onclick = () => {
   const next = preferredContinuations.get(current) ?? current.children[0];
   if (next) go(next);
 };
-find('flip').onclick = () => { flipped = !flipped; render(); };
+find('flip').onclick = () => { flipped = !flipped; pointToMove(); render(); };
 find('sample').onclick = () => { game = loadGame(sample); go(game.root); };
 find('import-open').onclick = () => find('import-dialog').showModal();
 find('cancel').onclick = () => find('import-dialog').close();
@@ -259,6 +323,9 @@ find('import-form').onsubmit = event => {
 };
 render();
 void loadEngineStatus();
+void refreshFairPlay();
+setInterval(() => { if (worker || comparison || reviewRequests.size || fairPlayActive) void refreshFairPlay(); }, 2500);
+window.addEventListener('focus', () => { void refreshFairPlay(); });
 
 function openPractice(fen) {
   game = loadGame(`[SetUp "1"]
@@ -278,10 +345,11 @@ async function openReview(id) {
   const status = find('review-status');
   panel.hidden = false;
   status.textContent = 'Loading your game…';
+  let request;
   try {
     const match = await gameRequest(id);
-    if (!match.result) {
-      status.textContent = 'Review is available after the game ends.';
+    if (!match.result || !await refreshFairPlay()) {
+      status.textContent = fairPlayActive ? 'Finish your active rated game before opening this review.' : 'Review is available after the game ends.';
       return;
     }
     const finished = loadGame(match.pgn);
@@ -293,9 +361,38 @@ async function openReview(id) {
     const ratingChange = match.rating ? match.rating.after - match.rating.before : 0;
     const rating = match.rating ? ` · ${match.control} · Rating ${match.rating.after} (${ratingChange > 0 ? '+' : ''}${ratingChange})` : '';
     document.querySelector('.intro p').textContent = `${result} · ${match.result.reason}${rating}`;
+    request = await requestAnalysis();
+    const evaluations = [];
     const findings = await reviewGame(finished, match.color, (checked, total) => {
       status.textContent = `Reviewing your decisions · ${checked} of ${total}`;
-    });
+    }, undefined, line => {
+      const score = line.type === 'mate' ? Math.sign(line.score) * 800 : Math.max(-800, Math.min(800, line.score));
+      evaluations.push((match.color === 'w' ? 1 : -1) * score);
+    }, request.signal);
+    if (evaluations.length > 1) {
+      const chart = find('review-chart');
+      chart.hidden = false;
+      showChart(find('review-graph'), evaluations, 'Stockfish evaluation before your moves, from White’s perspective', -800, 800);
+    }
+    if (match.rated) {
+      const form = find('report-form');
+      form.hidden = false;
+      const status = find('report-status');
+      const submit = form.querySelector('button');
+      submit.disabled = match.reported;
+      if (match.reported) status.textContent = 'Report submitted.';
+      form.onsubmit = async event => {
+        event.preventDefault();
+        submit.disabled = true;
+        try {
+          await gameRequest(id, 'report', { reason: new FormData(form).get('reason') });
+          status.textContent = 'Report submitted.';
+        } catch (error) {
+          submit.disabled = false;
+          status.textContent = error.message;
+        }
+      };
+    }
     status.textContent = findings.length ? 'Stockfish found decisions worth revisiting. Scores are from your side’s perspective.' :
       'No major evaluation drops were found at this search depth.';
     recordReview(id, findings, match.rated ? match.control : '');
@@ -308,8 +405,10 @@ async function openReview(id) {
       go(position);
       find('analyze').click();
       find('analyze').focus();
-    });
+    }, requestAnalysis);
   } catch (error) {
     status.textContent = error.message;
+  } finally {
+    request?.finish();
   }
 }

@@ -1,3 +1,4 @@
+import { showChart } from './charts.js';
 import { playRequest } from './match-api.js';
 
 const names = { rapid: 'Rapid', blitz: 'Blitz' };
@@ -19,10 +20,11 @@ export function setupLobby() {
     controls.hidden = !profile;
     find('create').disabled = Boolean(profile?.queued);
     if (!profile) {
+      for (const button of lobby.querySelectorAll('[data-control]')) button.hidden = false;
       find('lobby-status').textContent = '';
       return;
     }
-    find('rating-heading').textContent = profile.name + '’s ratings';
+    find('rating-heading').textContent = profile.name;
     const summary = document.createElement('ul');
     for (const [control, rating] of Object.entries(profile.rating)) {
       const row = document.createElement('li');
@@ -30,6 +32,21 @@ export function setupLobby() {
       summary.append(row);
     }
     find('rating-summary').replaceChildren(summary);
+    const chart = find('rating-chart');
+    chart.replaceChildren();
+    for (const pool of Object.keys(names)) {
+      const matches = profile.history.filter(match => match.control === pool).reverse();
+      if (!matches.length) continue;
+      const values = [matches[0].before, ...matches.map(match => match.after)];
+      const graph = document.createElement('div');
+      const title = document.createElement('p');
+      title.textContent = names[pool];
+      graph.append(title);
+      const plot = document.createElement('div');
+      showChart(plot, values, names[pool] + ' rating history', Math.min(...values) - 5, Math.max(...values) + 5);
+      graph.append(plot);
+      chart.append(graph);
+    }
     const list = document.createElement('ol');
     for (const match of profile.history) {
       const row = document.createElement('li');
@@ -45,7 +62,7 @@ export function setupLobby() {
     history.replaceChildren(list);
     if (!profile.history.length) history.textContent = 'Your completed rated games will appear here.';
     find('cancel-queue').hidden = !profile.queued;
-    for (const button of controls.querySelectorAll('[data-control]')) button.hidden = Boolean(profile.queued || profile.active);
+    for (const button of lobby.querySelectorAll('[data-control]')) button.hidden = Boolean(profile.queued || profile.active);
     find('resume-match').hidden = !profile.active;
     if (profile.active) find('resume-match').href = playUrl(profile.active);
     find('lobby-status').textContent = profile.queued ? `Searching for a ${names[profile.queued]} game…` : '';
@@ -63,6 +80,7 @@ export function setupLobby() {
       }
       finding = Boolean(profile?.queued);
       render();
+      if (path === 'account/password') find('lobby-status').textContent = 'Password changed. Other sessions were signed out.';
     } catch (failure) {
       if (path === 'queue' && failure.status === 401) {
         profile = null;
@@ -82,9 +100,22 @@ export function setupLobby() {
     void update('account/' + action, { name: values.get('name'), password: values.get('password') });
     form.elements.password.value = '';
   };
-  for (const button of controls.querySelectorAll('[data-control]')) {
-    button.onclick = () => update('queue', { control: button.value }, true);
+  for (const button of lobby.querySelectorAll('[data-control]')) {
+    button.onclick = () => {
+      if (!profile) {
+        find('lobby-status').textContent = 'Sign in or create an account to play rated games.';
+        form.elements.name.focus();
+        return;
+      }
+      return update('queue', { control: button.value }, true);
+    };
   }
+  find('password-form').onsubmit = event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    void update('account/password', { password: values.get('current'), newPassword: values.get('replacement') });
+    event.currentTarget.reset();
+  };
   find('cancel-queue').onclick = () => update('queue', { cancel: true });
   find('logout').onclick = async () => {
     await update('account/logout', {});

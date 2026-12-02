@@ -11,12 +11,19 @@ for (const directory of ['public', 'dist']) {
 }
 
 function configure(server) {
-  server.middlewares.use(gameApi(gamesFile));
+  server.middlewares.use((req, res, next) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== '/' || req.method !== 'GET') return next();
+    const page = url.searchParams.has('review') ? '/index.html' : '/play.html';
+    res.writeHead(302, { Location: page + url.search }).end();
+  });
+  const games = gameApi(gamesFile);
+  server.middlewares.use(games);
   server.middlewares.use(engineApi({
     executable: process.env.LC0_PATH,
     weights: process.env.LC0_WEIGHTS,
     backend: process.env.LC0_BACKEND,
-  }));
+  }, games.hasActiveRatedGame));
 }
 
 export default defineConfig({

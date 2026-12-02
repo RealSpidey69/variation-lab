@@ -15,9 +15,12 @@ let receivedAt = performance.now();
 
 function render() {
   const board = new Chess(state?.fen);
+  document.body.dataset.view = id ? 'game' : 'lobby';
+  document.body.dataset.color = state?.color ?? 'w';
+  find('play-title').textContent = id ? (state?.rated || url.searchParams.has('rated') ? 'Rated game' : 'Private game') : 'Play chess';
   const canMove = state?.active && board.turn() === state.color && !pending;
   const legal = canMove ? board.moves({ verbose: true }) : [];
-  renderBoard(find('board'), { board, legal, flipped: state?.color === 'b', selected, disabled: !canMove, onSquare(square, piece) {
+  renderBoard(find('board'), { board, legal, flipped: state?.color === 'b', selected, last: state?.last, disabled: !canMove, onSquare(square, piece) {
     const moves = legal.filter(move => move.from === selected && move.to === square);
     if (moves.length === 1) return play(moves[0]);
     if (moves.length) {
@@ -51,7 +54,11 @@ function render() {
   const moves = state?.moves ?? [];
   find('live-moves').replaceChildren(...Array.from({ length: Math.ceil(moves.length / 2) }, (_, index) => {
     const entry = document.createElement('li');
-    entry.textContent = moves.slice(index * 2, index * 2 + 2).join(' ');
+    for (const value of [index + 1, moves[index * 2], moves[index * 2 + 1] ?? '']) {
+      const cell = document.createElement('span');
+      cell.textContent = value;
+      entry.append(cell);
+    }
     return entry;
   }));
   tick();
@@ -61,8 +68,13 @@ function tick() {
   const turn = state?.fen.split(' ')[1];
   for (const [color, field] of [['w', 'white-clock'], ['b', 'black-clock']]) {
     const elapsed = state?.active && color === turn ? performance.now() - receivedAt : 0;
-    const seconds = Math.ceil(Math.max(0, (state?.remaining[color] ?? 600000) - elapsed) / 1000);
-    find(field).textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    const ms = Math.max(0, (state?.remaining[color] ?? 600000) - elapsed);
+    const seconds = Math.ceil(ms / 1000);
+    const clock = find(field);
+    clock.parentElement.classList.toggle('active', Boolean(state?.active && color === turn));
+    clock.parentElement.classList.toggle('low-time', Boolean(state?.active && ms < 10000));
+    clock.textContent = ms < 20000 && state?.active ? (Math.ceil(ms / 100) / 10).toFixed(1) :
+      Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   }
 }
 
